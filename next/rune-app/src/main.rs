@@ -1,0 +1,418 @@
+//! Huddle in Rune: answers Claude Code's AskUserQuestion calls arriving over a Unix socket.
+//! `huddle-rune` (demo: private socket + fixtures), `--live` (the Swift hook's socket),
+//! `--snap out.png --scene <name>` (headless renders).
+
+mod look;
+mod mac;
+mod state;
+mod view;
+
+use huddle_core::{Prefs, ServerEvent, fixtures::demo_requests};
+use rune::{App, AppSpec, MenuItem};
+use state::{Huddle, Mode};
+
+fn init() -> Huddle {
+    let live = rune::extra_args().iter().any(|a| a == "--live") || std::env::args().any(|a| a == "--live");
+    let mut s = Huddle::new(if live { Mode::Live } else { Mode::Demo }, Prefs::load());
+    if !live {
+        for r in demo_requests() { s.arrive(r, None); }
+    }
+    if rune::tooling::headless_run().is_none() { s.load_history(); }
+    s
+}
+
+/// The menu bar: every action with its shortcut. Keys reach the window first (`keys_first`), so
+/// text fields and the app's own key handling behave the same with or without the menus.
+fn menus() -> Vec<MenuItem<Huddle>> {
+    let key = |k: &str| k.parse::<rune::Shortcut>().expect("valid shortcut");
+    let item = |title: &str, k: Option<&str>, menu: &str, f: fn(&mut Huddle, &mut rune::Tx)| {
+        let mut m = MenuItem::new(title, f).menu(menu);
+        if let Some(k) = k { m = m.key_equivalent(key(k)).keys_first(); }
+        m
+    };
+    vec![
+        item("Submit", Some("cmd+enter"), "Call", |s, tx| s.finish(false, tx)),
+        item("Send Back…", Some("cmd+shift+enter"), "Call", |s, tx| s.finish(true, tx)),
+        item("Undo Send", Some("cmd+z"), "Call", |s, tx| s.undo(tx)),
+        MenuItem::separator().menu("Call"),
+        item("Previous Call", Some("cmd+bracketleft"), "Call", |s, _| s.step_call(-1)),
+        item("Next Call", Some("cmd+bracketright"), "Call", |s, _| s.step_call(1)),
+        item("Filter Inbox", Some("cmd+f"), "Call", |s, _| if s.calls.len() >= state::FILTER_FROM { s.filter.focused = true }),
+        // Question items carry no key equivalent: their bare keys (← → n) must stay with text fields.
+        MenuItem::separator().menu("Call"),
+        item("Previous Question  ←", None, "Call", |s, _| s.go_q(-1)),
+        item("Next Question  →", None, "Call", |s, _| s.go_q(1)),
+        item("Add a Note  n", None, "Call", |s, tx| {
+            if let Some(u) = s.cur_mut().filter(|u| !u.review) { let qi = u.qi; u.drawer = state::Drawer::Note; u.note[qi].focused = true; tx.scroll_into_view("drawer-note"); }
+        }),
+        item("Discuss", Some("cmd+slash"), "View", |s, _| s.chat_open = !s.chat_open),
+        item("Keyboard Shortcuts", Some("shift+slash"), "View", |s, _| s.help_open = !s.help_open),
+        item("Huddle Keyboard Shortcuts", None, "Help", |s, _| s.help_open = true),
+    ]
+}
+
+fn main() {
+    let spec = AppSpec::<Huddle> {
+        scenes: state::SCENES,
+        fonts: rune_theme_opencode::FONTS,
+        families: rune_theme_opencode::FAMILIES,
+        poll: Some(state::poll),
+        on_key: Some(state::on_key),
+        min_size: Some((640.0, 460.0)),
+        ..AppSpec::new("Huddle", (1080.0, 720.0), init, view::view)
+    };
+    // Unsteered motion (idle breathing, streaming growth) paces at 24 Hz; input-driven springs keep full rate.
+    let app = menus().into_iter().fold(App::new(spec).ambient_fps(24.0), App::menu_item)
+        .on_window(|w| mac::remember_window(w)).on_open_url(|s, url, tx| s.open_url(url, tx)).on_quit(|s, _| s.shutdown());
+    let h = app.handle();
+    if rune::tooling::headless_run().is_none() {
+        let live = std::env::args().any(|a| a == "--live");
+        let path = huddle_core::socket_path(live, "rune");
+        let sh = h.clone();
+        let res = huddle_core::listen(&path, move |ev| match ev {
+            ServerEvent::Arrived { id, request, reply } => sh.update(move |s, tx| { tx.animated(); s.arrive(request, Some((id, reply))); s.arrival_signal(tx); }),
+            ServerEvent::Dropped { id } => sh.update(move |s, tx| { tx.animated(); s.dropped(id) }),
+        });
+        if live && let Err(e) = &res {
+            eprintln!("huddle-rune: {e}. Quit the Swift Huddle app first, or run without --live.");
+            std::process::exit(2);
+        }
+        let (p, e) = (path.display().to_string(), res.err().map(|e| e.to_string()));
+        h.update(move |s, _| { s.socket = p; s.listen_err = e; });
+    }
+    let hh = h.clone();
+    h.update(move |s, _| s.handle = Some(hh));
+    app.run();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use huddle_core::{CallState, server};
+    use rune::{Env, Key, KeyEvent, Mods};
+    use std::sync::{Mutex, mpsc};
+
+    fn rt() -> rune::Runtime<Huddle> {
+        let spec = AppSpec::<Huddle> { on_key: Some(state::on_key), poll: Some(state::poll), ..AppSpec::new("Huddle", (1080.0, 720.0), || Huddle::new(Mode::Demo, Prefs::default()), view::view) };
+        let mut rt = App::new(spec).headless_runtime((1080.0, 720.0), Env::new(false, 1.0));
+        rt.frame(0.0);
+        rt
+    }
+    fn key(rt: &mut rune::Runtime<Huddle>, k: Key, mods: Mods) { rt.key(KeyEvent { key: k, mods }); rt.frame(1.0 / 60.0); }
+    fn wait_grace(rt: &mut rune::Runtime<Huddle>) { for _ in 0..((state::GRACE + 0.5) * 60.0) as usize { rt.frame(1.0 / 60.0); } }
+
+    #[test]
+    fn socket_to_reply_by_keyboard_and_cancel() {
+        let path = std::env::temp_dir().join(format!("hn-rune-{}.sock", std::process::id()));
+        let (tx, rx) = mpsc::channel();
+        let tx = Mutex::new(tx);
+        server::listen(&path, move |e| { tx.lock().unwrap().send(e).unwrap(); }).unwrap();
+        let mut rt = rt();
+
+        // One question, two options: pick 2 by key, then ⌘↵.
+        let req = demo_requests().remove(2);
+        let p = path.clone();
+        let client = std::thread::spawn(move || server::ask(&p, &req).unwrap());
+        let ServerEvent::Arrived { id, request, reply } = rx.recv().unwrap() else { panic!() };
+        rt.update(move |s, _| s.arrive(request, Some((id, reply))));
+        rt.frame(0.0);
+        key(&mut rt, Key::Text("2".into()), Mods::default());
+        key(&mut rt, Key::Enter, Mods { cmd: true, ..Mods::default() });
+        assert!(rt.state.pending.is_some(), "held for the grace period");
+        key(&mut rt, Key::Command('z'), Mods { cmd: true, ..Mods::default() });
+        assert!(rt.state.pending.is_none() && rt.state.calls.len() == 1, "⌘Z undoes the send");
+        key(&mut rt, Key::Enter, Mods { cmd: true, ..Mods::default() });
+        wait_grace(&mut rt);
+        let r = client.join().unwrap().expect("a reply");
+        assert_eq!(r.kind, "answer");
+        let a = r.answers.unwrap();
+        assert_eq!(a.values().next().unwrap(), "Maintenance window");
+        assert!(rt.state.calls.is_empty() && rt.state.toast.is_some());
+
+        // Mouse: click option 1 of the first question of call 0, a note, then submit.
+        let req = demo_requests().remove(0);
+        let p = path.clone();
+        let client = std::thread::spawn(move || server::ask(&p, &req).unwrap());
+        let ServerEvent::Arrived { id, request, reply } = rx.recv().unwrap() else { panic!() };
+        rt.update(move |s, _| s.arrive(request, Some((id, reply))));
+        for _ in 0..30 { rt.frame(1.0 / 60.0); }
+        let (x, y) = rt.find("opt-0").unwrap();
+        rt.pointer_down(x, y); rt.pointer_up(x, y); rt.frame(1.0 / 60.0);
+        key(&mut rt, Key::Text("n".into()), Mods::default());
+        assert!(rt.state.typing(), "n focuses the note");
+        rt.key(KeyEvent { key: Key::Text("use okta".into()), mods: Mods::default() }); rt.frame(1.0 / 60.0);
+        key(&mut rt, Key::Text("2".into()), Mods::default());
+        assert_eq!(rt.state.calls[0].call.q[0].picked.len(), 1, "bare keys are dead while typing");
+        key(&mut rt, Key::Escape, Mods::default());
+        let (x, y) = rt.find("submit").unwrap();
+        rt.pointer_down(x, y); rt.pointer_up(x, y); rt.frame(1.0 / 60.0);
+        wait_grace(&mut rt);
+        let r = client.join().unwrap().expect("a reply");
+        let q0 = &demo_requests()[0].questions[0].question;
+        assert_eq!(r.answers.as_ref().unwrap()[q0], "OIDC with PKCE (Recommended)");
+        assert_eq!(r.annotations.as_ref().unwrap()[q0]["notes"], "use okta2");
+        assert_eq!(r.answers.as_ref().unwrap()[&demo_requests()[0].questions[1].question], huddle_core::SKIPPED);
+
+        // Cancel: the hook goes away mid-call.
+        let mut s = std::os::unix::net::UnixStream::connect(&path).unwrap();
+        use std::io::Write;
+        let mut line = serde_json::to_vec(&demo_requests()[1]).unwrap();
+        line.push(b'\n');
+        s.write_all(&line).unwrap();
+        let ServerEvent::Arrived { id, request, reply } = rx.recv().unwrap() else { panic!() };
+        rt.update(move |s, _| s.arrive(request, Some((id, reply))));
+        rt.frame(0.0);
+        drop(s);
+        let ServerEvent::Dropped { id: d } = rx.recv().unwrap() else { panic!() };
+        rt.update(move |s, _| s.dropped(d));
+        rt.frame(0.0);
+        assert_eq!(rt.state.calls[0].call.state, CallState::Cancelled);
+        assert!(rt.find("stopped").is_some(), "shows the agent stopped waiting");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn send_back_needs_a_reason() {
+        let mut rt = rt();
+        let req = demo_requests().remove(2);
+        rt.update(move |s, _| s.arrive(req, None));
+        rt.frame(0.0);
+        key(&mut rt, Key::Enter, Mods { cmd: true, shift: true, ..Mods::default() });
+        assert_eq!(rt.state.calls.len(), 1, "first ⌘⇧↵ opens the reason drawer");
+        assert!(rt.state.calls[0].call.q[0].flagged);
+        rt.key(KeyEvent { key: Key::Text("wrong table".into()), mods: Mods::default() }); rt.frame(1.0 / 60.0);
+        // With a reason written the bar offers only Send back, so plain ⌘↵ sends it back (it would only arm a skip otherwise).
+        key(&mut rt, Key::Enter, Mods { cmd: true, ..Mods::default() });
+        wait_grace(&mut rt);
+        let u = &rt.state.calls.first();
+        assert!(rt.state.calls.is_empty(), "second one sends it back: reason={:?} edit={:?} focused={:?}", u.map(|u| u.call.q[0].reason.clone()), u.map(|u| u.reason[0].text.clone()), u.map(|u| u.reason[0].focused));
+    }
+
+    #[test]
+    fn chat_streams_and_applies_the_suggestion() {
+        unsafe { std::env::set_var("HUDDLE_FAKE_AGENT", "1") };
+        let mut rt = rt();
+        let req = demo_requests().remove(2);
+        let (tx, rx) = mpsc::channel::<(u64, huddle_core::AgentEvent)>();
+        let tx = Mutex::new(tx);
+        rt.update(move |s, _| {
+            s.arrive(req, None);
+            s.calls[0].call.set_agent_sink(std::sync::Arc::new(move |r, e| { tx.lock().unwrap().send((r, e)).unwrap(); }));
+        });
+        rt.frame(0.0);
+        key(&mut rt, Key::Text("/".into()), Mods::default());
+        assert!(rt.state.chat_open && rt.state.typing());
+        rt.key(KeyEvent { key: Key::Text("which?".into()), mods: Mods::default() }); rt.frame(1.0 / 60.0);
+        key(&mut rt, Key::Enter, Mods::default());
+        let id = rt.state.calls[0].id;
+        let mut saw_tool = false;
+        while let Ok((r, e)) = rx.recv_timeout(std::time::Duration::from_secs(10)) {
+            let done = matches!(e, huddle_core::AgentEvent::Done);
+            saw_tool |= matches!(e, huddle_core::AgentEvent::Tool(_));
+            rt.update(move |s, tx| s.agent_event(id, r, e, tx));
+            rt.frame(1.0 / 60.0);
+            if done { break; }
+        }
+        assert!(saw_tool);
+        let last = rt.state.calls[0].call.threads[0].last().unwrap().clone();
+        assert!(!last.live && last.pick.is_some(), "reply finished with a PICK");
+        for _ in 0..30 { rt.frame(1.0 / 60.0); }
+        let (x, y) = rt.find("apply").expect("Apply suggestion button");
+        rt.pointer_down(x, y); rt.pointer_up(x, y); rt.frame(1.0 / 60.0);
+        assert!(rt.state.calls[0].call.q[0].picked.contains(&0));
+        assert!(rt.find("suggested").is_some(), "the suggested option is tagged");
+    }
+
+    #[test]
+    fn a_reply_finishing_during_the_grace_survives_undo() {
+        unsafe { std::env::set_var("HUDDLE_FAKE_AGENT", "1") };
+        let mut rt = rt();
+        let req = demo_requests().remove(2);
+        let (tx, rx) = mpsc::channel::<(u64, huddle_core::AgentEvent)>();
+        let tx = Mutex::new(tx);
+        rt.update(move |s, _| {
+            s.arrive(req, None);
+            s.calls[0].call.set_agent_sink(std::sync::Arc::new(move |r, e| { tx.lock().unwrap().send((r, e)).unwrap(); }));
+        });
+        let id = rt.state.calls[0].id;
+        rt.update(move |s, tx| {
+            s.pick_with(id, 0, 1, false, tx);
+            s.calls[0].chat[0].replace_text("which?"); s.send_chat(id, 0, tx);
+            s.calls[0].chat[0].replace_text("and?"); s.send_chat(id, 0, tx);
+            s.finish(false, tx);
+        });
+        assert!(rt.state.pending.is_some());
+        assert_eq!(rt.state.pending.as_ref().unwrap().ui.call.threads[0].len(), 2, "a second ask waits for the first reply");
+        while let Ok((r, e)) = rx.recv_timeout(std::time::Duration::from_secs(10)) {
+            let done = matches!(e, huddle_core::AgentEvent::Done);
+            rt.update(move |s, tx| s.agent_event(id, r, e, tx));
+            if done { break; }
+        }
+        rt.update(|s, tx| s.undo(tx));
+        let last = rt.state.calls[0].call.threads[0].last().unwrap().clone();
+        assert!(!last.live && last.pick.is_some(), "the reply landed while the send was held");
+    }
+
+    #[test]
+    fn keys_live_again_after_a_drawer_closes_under_its_field() {
+        let mut rt = rt();
+        let req = demo_requests().remove(2);
+        rt.update(move |s, _| s.arrive(req, None));
+        rt.frame(0.0);
+        key(&mut rt, Key::Enter, Mods { cmd: true, shift: true, ..Mods::default() });
+        assert!(rt.state.typing(), "the reason field has focus");
+        rt.update(|s, _| s.calls[0].drawer = state::Drawer::None);
+        key(&mut rt, Key::Text("2".into()), Mods::default());
+        assert!(rt.state.calls[0].call.q[0].picked.contains(&1), "2 picks once the drawer is gone");
+    }
+
+    #[test]
+    fn a_dock_menu_pick_opens_that_call() {
+        let mut rt = rt();
+        for r in demo_requests() { rt.update(move |s, _| s.arrive(r, None)); }
+        let id = rt.state.calls[2].id;
+        rt.update(move |s, tx| s.open_url(&format!("huddle-call:{id}"), tx));
+        assert_eq!(rt.state.sel, Some(id));
+        rt.update(|s, tx| s.open_url("huddle-call:999", tx));
+        assert_eq!(rt.state.sel, Some(id), "an unknown call changes nothing");
+    }
+
+    #[test]
+    fn a_written_send_back_reason_survives_submit() {
+        let mut rt = rt();
+        let req = demo_requests().remove(0);
+        rt.update(move |s, _| s.arrive(req, None));
+        rt.frame(0.0);
+        key(&mut rt, Key::Enter, Mods { cmd: true, shift: true, ..Mods::default() });
+        rt.key(KeyEvent { key: Key::Text("ask which IdPs".into()), mods: Mods::default() }); rt.frame(1.0 / 60.0);
+        key(&mut rt, Key::Escape, Mods::default());
+        key(&mut rt, Key::Escape, Mods::default());
+        assert!(rt.state.calls[0].drawer == state::Drawer::None && !rt.state.typing());
+        key(&mut rt, Key::Enter, Mods { cmd: true, ..Mods::default() });
+        assert!(rt.state.pending.as_ref().is_some_and(|p| p.back), "⌘↵ sends it back rather than dropping the reason");
+    }
+
+    #[test]
+    fn cmd_digits_count_the_filtered_rows() {
+        let mut rt = rt();
+        for _ in 0..2 { for r in demo_requests() { rt.update(move |s, _| s.arrive(r, None)); } }
+        rt.update(|s, _| s.filter = rune::TextEdit::new("ledger"));
+        key(&mut rt, Key::Command('2'), Mods { cmd: true, ..Mods::default() });
+        let u = rt.state.cur().unwrap();
+        assert!(u.call.session_name().contains("ledger") && u.id == rt.state.calls[5].id, "⌘2 is the second visible row");
+    }
+
+    /// Real `claude -p` behind the side chat: `cargo test -- --ignored real_claude`.
+    #[test]
+    #[ignore]
+    fn real_claude_answers_with_a_pick() {
+        unsafe { std::env::remove_var("HUDDLE_FAKE_AGENT") };
+        let mut rt = rt();
+        let req = demo_requests().remove(2);
+        let (tx, rx) = mpsc::channel::<(u64, huddle_core::AgentEvent)>();
+        let tx = Mutex::new(tx);
+        rt.update(move |s, _| {
+            s.arrive(req, None);
+            s.calls[0].call.set_agent_sink(std::sync::Arc::new(move |r, e| { tx.lock().unwrap().send((r, e)).unwrap(); }));
+        });
+        let id = rt.state.calls[0].id;
+        rt.update(move |s, tx| { s.calls[0].chat[0].replace_text("Which option is safest for a busy production table? One sentence."); s.send_chat(id, 0, tx); });
+        while let Ok((r, e)) = rx.recv_timeout(std::time::Duration::from_secs(120)) {
+            let done = matches!(e, huddle_core::AgentEvent::Done);
+            rt.update(move |s, tx| s.agent_event(id, r, e, tx));
+            if done { break; }
+        }
+        let last = rt.state.calls[0].call.threads[0].last().unwrap().clone();
+        eprintln!("reply: {:?}\npick: {:?}", last.text, last.pick);
+        assert!(!last.live && !last.failed && !last.shown().contains("PICK:"));
+        assert!(!last.text.to_lowercase().contains("hap decision"), "user hooks must not leak into replies");
+    }
+
+    #[test]
+    fn copying_a_sent_row_keeps_it_open() {
+        let mut rt = rt();
+        rt.update(|s, _| {
+            s.sent.push(state::Sent { id: 7, title: "t".into(), repo: "r".into(), summary: "a".into(), outcome: state::Outcome::Answered,
+                at: std::time::SystemTime::now(), lines: vec![("Q".into(), "A".into(), String::new())] });
+            s.open_sent = Some(7);
+        });
+        for _ in 0..30 { rt.frame(1.0 / 60.0); }
+        let (x, y) = rt.find("copy-sent-7").expect("copy chip");
+        rt.pointer_down(x, y); rt.pointer_up(x, y); rt.frame(1.0 / 60.0);
+        assert_eq!(rt.state.open_sent, Some(7), "the chip's press doesn't fold the row");
+        assert!(rt.state.toast.as_ref().is_some_and(|t| t.text == "Copied"));
+    }
+
+    #[test]
+    fn arrows_walk_questions_then_review() {
+        let mut rt = rt();
+        let req = demo_requests().remove(0);
+        rt.update(move |s, _| s.arrive(req, None));
+        rt.frame(0.0);
+        key(&mut rt, Key::Right, Mods::default());
+        assert_eq!(rt.state.calls[0].qi, 1);
+        key(&mut rt, Key::Right, Mods::default());
+        assert!(rt.state.calls[0].review && rt.find("rv-0").is_some(), "after the last question comes the review page");
+        key(&mut rt, Key::Text("2".into()), Mods::default());
+        assert!(rt.state.calls[0].call.q.iter().all(|q| q.picked.is_empty()), "a digit on the review page picks nothing");
+        assert!(!rt.state.calls[0].review && rt.state.calls[0].qi == 1, "it opens that question");
+        key(&mut rt, Key::Right, Mods::default());
+        key(&mut rt, Key::Right, Mods::default());
+        assert!(!rt.state.calls[0].review && rt.state.calls[0].qi == 0, "past review wraps to Q1");
+        key(&mut rt, Key::Text("1".into()), Mods::default());
+        key(&mut rt, Key::Right, Mods::default());
+        key(&mut rt, Key::Text("1".into()), Mods::default());
+        key(&mut rt, Key::Right, Mods::default());
+        assert!(rt.state.calls[0].review);
+        key(&mut rt, Key::Enter, Mods::default());
+        assert!(rt.state.pending.is_some(), "Return on Review sends");
+    }
+
+    #[test]
+    fn submitting_nothing_asks_first() {
+        let mut rt = rt();
+        let req = demo_requests().remove(0);
+        rt.update(move |s, _| s.arrive(req, None));
+        rt.frame(0.0);
+        key(&mut rt, Key::Enter, Mods { cmd: true, ..Mods::default() });
+        assert!(rt.state.pending.is_none() && rt.state.calls.len() == 1, "first ⌘↵ on an untouched call only explains");
+        key(&mut rt, Key::Enter, Mods { cmd: true, ..Mods::default() });
+        assert!(rt.state.pending.is_some(), "a second ⌘↵ within 3 s skips them all");
+    }
+
+    #[test]
+    fn keys_work_after_leaving_a_field_and_with_a_focused_button() {
+        let mut rt = rt();
+        let req = demo_requests().remove(0);
+        rt.update(move |s, _| s.arrive(req, None));
+        rt.frame(0.0);
+        key(&mut rt, Key::Text("/".into()), Mods::default());
+        assert!(rt.state.typing());
+        key(&mut rt, Key::Escape, Mods::default());
+        for _ in 0..3 { rt.frame(1.0 / 60.0); }
+        assert!(!rt.state.typing(), "Esc leaves the field");
+        key(&mut rt, Key::Right, Mods::default());
+        assert_eq!(rt.state.calls[0].qi, 1, "→ moves on after Esc");
+        // Click a button so it holds focus; Tab still steps questions.
+        let (x, y) = rt.find("help-toggle").unwrap();
+        rt.pointer_down(x, y); rt.pointer_up(x, y); rt.frame(1.0 / 60.0);
+        key(&mut rt, Key::Escape, Mods::default());
+        key(&mut rt, Key::Tab, Mods::default());
+        assert!(rt.state.calls[0].review, "Tab from Q2 lands on the review page");
+        // A key pick of an option with a preview stays put and nudges the next chip instead.
+        key(&mut rt, Key::Tab, Mods::default());
+        assert_eq!(rt.state.calls[0].qi, 0);
+        key(&mut rt, Key::Text("2".into()), Mods::default());
+        for _ in 0..50 { rt.frame(1.0 / 60.0); }
+        assert_eq!(rt.state.calls[0].qi, 0, "stays to read the preview");
+        assert!(rt.find("nudge").is_some(), "the next step is pointed out");
+        // A key pick of an option without a preview, on a fresh question, moves on by itself.
+        key(&mut rt, Key::Right, Mods::default());
+        let req = demo_requests().remove(0);
+        rt.update(move |s, _| { s.calls.clear(); s.sel = None; s.chat_open = false; s.arrive(req, None); });
+        rt.frame(0.0);
+        key(&mut rt, Key::Text("3".into()), Mods::default());
+        for _ in 0..50 { rt.frame(1.0 / 60.0); }
+        assert_eq!(rt.state.calls[0].qi, 1, "auto-advance after a key pick with nothing to read");
+    }
+}

@@ -1,0 +1,25 @@
+[package]
+name = "huddle-gpui"
+version = "0.1.0"
+edition = "2021"
+
+[workspace]
+
+[dependencies]
+huddle-core = { path = "../core" }
+gpui = { package = "gpui-pre", version = "=0.3.15" }
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.15", features = ["font-kit", "runtime_shaders"] }
+gpui-component = { version = "0.12", features = ["tree-sitter-rust", "tree-sitter-typescript", "tree-sitter-javascript", "tree-sitter-tsx", "tree-sitter-sql", "tree-sitter-python", "tree-sitter-bash", "tree-sitter-toml", "tree-sitter-go", "tree-sitter-yaml"] }
+serde_json = "1"
+serde = { version = "1", features = ["derive"] }
+gpui-kit-assets = "0.12"
+futures = "0.3"
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSString", "NSThread"] }
+objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSDockTile", "NSWindow", "NSResponder", "NSRunningApplication"] }
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+debug = 0
