@@ -216,7 +216,7 @@ struct MsgView: View {
                 .font(.caption.weight(.semibold)).padding(.horizontal, 8).padding(.vertical, 3)
                 .foregroundColor(.accentColor)
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.accentColor.opacity(0.6)))
-        }.buttonStyle(.plain).pointer().disabled(done)
+        }.buttonStyle(.plain).disabled(done).pointer(active: !done)
     }
 
     @ViewBuilder func bubble(_ shown: String) -> some View {
