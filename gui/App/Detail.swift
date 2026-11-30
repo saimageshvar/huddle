@@ -59,7 +59,7 @@ struct DetailView: View {
                 footer
             }.frame(width: 340)
             Divider()
-            ChatPane(call: call, i: call.tab, zoomed: true).id(call.tab)
+            ChatPane(call: call, i: call.tab, zoomed: true).id(call.tab).frame(maxWidth: .infinity)
         }
     }
 

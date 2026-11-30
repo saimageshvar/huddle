@@ -62,6 +62,8 @@ func agentPrompt(_ req: Request) -> String {
 
     When you recommend which option to choose for a question, end that reply with one final line `PICK: Qn a` naming the question number and the option letter (for a multi-select question, letters separated by commas, like `PICK: Q2 a,c`). Add it only when you give a clear recommendation, never otherwise.
 
+    A user message whose text after the tag starts with `/note` or `note:` is a request to draft a note for the main agent. Treat the rest of that message as what the user wants the note to say, and the discussion so far as context. Answer it like [DRAFT NOTE Qn] below: only the note, 1-5 short plain-text lines, no preamble, no heading, no PICK line.
+
     Two special requests. Answer each with the text only: no tools, no preamble, no heading.
     - [DRAFT NOTE Qn] (user's current answer: ...): write 1-5 short plain-text lines to the main agent, giving only what the user themselves said or agreed to about question n: their reasoning, constraints and decisions. Leave out your own suggestions the user did not accept, and do not restate or contradict the chosen answer. If there is nothing worth passing on, reply with the single word NONE.
     - [DRAFT REASON Qn]: write 1-5 lines to the main agent saying why question n is wrong or should be asked differently, using only objections the user raised. If the user raised none, reply with the single word NONE.

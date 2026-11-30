@@ -76,7 +76,7 @@ struct ChatPane: View {
     var composer: some View {
         HStack(alignment: .bottom, spacing: 8) {
             AttachArea(call: call, key: "q\(i).chat", text: $call.q[i].input,
-                       placeholder: "Ask about this question · Enter to send, Shift+Enter for a new line · paste an image",
+                       placeholder: "Ask about this question · /note text drafts a note · Enter to send",
                        minHeight: 56, maxHeight: 200, submitOnEnter: true) { call.sendChat(i, call.q[i].input) }
             if busy {
                 Button { call.stopChat() } label: {

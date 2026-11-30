@@ -170,7 +170,7 @@ struct TextArea: NSViewRepresentable {
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView sv: NSScrollView, context: Context) -> CGSize? {
         guard let tv = sv.documentView as? NSTextView, let lm = tv.layoutManager, let tc = tv.textContainer else { return nil }
-        let w = proposal.width ?? 300
+        let w = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? (sv.bounds.width > 0 ? sv.bounds.width : 300)
         tc.containerSize = NSSize(width: max(1, w - 2 * Self.inset.width), height: .greatestFiniteMagnitude)
         lm.ensureLayout(for: tc)
         let used = lm.usedRect(for: tc).height + 2 * Self.inset.height
