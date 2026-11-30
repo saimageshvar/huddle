@@ -69,11 +69,11 @@ struct DetailView: View {
                 Button { animate { call.tab = i } } label: {
                     Image(systemName: call.answered(i) ? "checkmark.circle.fill" : (call.tab == i ? "circle.inset.filled" : "circle"))
                         .foregroundColor(call.tab == i ? T.ink : T.muted)
-                }.buttonStyle(.plain).help(call.header(i))
+                }.buttonStyle(.plain).pointer().help(call.header(i))
                 .accessibilityLabel("Question \(i + 1), \(call.header(i)), \(call.answered(i) ? "answered" : "unanswered")")
                 .accessibilityAddTraits(call.tab == i ? .isSelected : [])
             }
-            Button { animate { call.tab = call.q.count } } label: { Text("Review").font(.callout) }.buttonStyle(.plain).foregroundColor(T.muted)
+            Button { animate { call.tab = call.q.count } } label: { Text("Review").font(.callout) }.buttonStyle(.plain).pointer().foregroundColor(T.muted)
             Spacer()
         }.padding(.horizontal, 16).padding(.vertical, 10)
     }
@@ -211,7 +211,7 @@ struct TabButton: View {
             }
             .background { if !selected && hover.on { RoundedRectangle(cornerRadius: 8).fill(T.faint) } }
             .contentShape(Rectangle())
-        }.buttonStyle(.plain)
+        }.buttonStyle(.plain).pointer()
         .onHover { h in withAnimation(Motion.quick) { hover.on = h } }
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -351,7 +351,7 @@ struct OptionCard: View {
         let focused = call.kbFocus[i] == oi
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 10) {
-                Button { pick() } label: { Marker(on: on, multi: multi) }.buttonStyle(.plain)
+                Button { pick() } label: { Marker(on: on, multi: multi) }.buttonStyle(.plain).pointer()
                     .accessibilityLabel("\(oi + 1). \(label)\(recommended ? ", recommended" : "")")
                     .accessibilityValue(on ? "selected" : "not selected")
                     .accessibilityAddTraits(on ? .isSelected : [])
@@ -375,7 +375,7 @@ struct OptionCard: View {
                             .font(.callout).padding(.horizontal, 8).padding(.vertical, 4)
                             .overlay(RoundedRectangle(cornerRadius: 6).stroke(T.border))
                             .hoverTint(6)
-                    }.buttonStyle(.plain)
+                    }.buttonStyle(.plain).pointer()
                     .accessibilityLabel("\(open ? "Hide" : "Show") preview for \(label)")
                     .help(open ? "Hide preview" : "Show preview")
                 }
@@ -394,6 +394,7 @@ struct OptionCard: View {
         .overlay { if focused { FocusRing() } }
         .contentShape(Rectangle())
         .onHover { h in withAnimation(Motion.quick) { hover.on = h } }
+        .pointer()
         .onTapGesture {
             call.kbFocus[i] = nil
             if multi && o.preview != nil { animate { call.q[i].previewOpen = open ? nil : oi } } else { pick() }
@@ -438,6 +439,7 @@ struct OtherCard: View {
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(on ? Color.accentColor : T.border, lineWidth: on ? 2 : 1))
         .overlay { if call.kbFocus[i] == oi { FocusRing() } }
         .contentShape(Rectangle())
+        .pointer()
         .onTapGesture {
             call.kbFocus[i] = nil
             if !on || multi { animate { call.select(i, oi) } }
@@ -457,7 +459,7 @@ struct NoteBox: View {
             HStack(spacing: 10) {
                 Button { withAnimation(Motion.quick) { _ = call.noteOpen.insert(i) }; focusField("q\(i).note") } label: {
                     HStack(spacing: 6) { Image(systemName: "plus"); Text("Note for the agent") }
-                }.buttonStyle(.plain).foregroundColor(T.muted).disabled(!call.live)
+                }.buttonStyle(.plain).pointer().foregroundColor(T.muted).disabled(!call.live)
                 Text("·").foregroundColor(T.muted)
                 DraftLink(call: call, i: i) { draft() }
                 Spacer()

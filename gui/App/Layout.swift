@@ -55,6 +55,7 @@ struct SplitHandle: View {
         .frame(width: 12)
         .contentShape(Rectangle())
         .onHover { hover.on = $0 }
+        .pointer(.resizeLeftRight)
         .onTapGesture(count: 2) { layout.reset() }
         .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
             .onChanged { v in drag(v.translation.width) }
@@ -125,7 +126,7 @@ struct PaneStrip: View {
             }.padding(.top, 16).frame(width: LayoutState.strip).frame(maxHeight: .infinity)
             .foregroundColor(hover.on ? T.ink : T.ink.opacity(0.75))
             .contentShape(Rectangle())
-        }.buttonStyle(.plain).background(hover.on ? T.ink.opacity(0.1) : T.faint)
+        }.buttonStyle(.plain).pointer().background(hover.on ? T.ink.opacity(0.1) : T.faint).pointer()
         .onHover { h in withAnimation(Motion.quick) { hover.on = h } }
         .help("Click to restore")
         .accessibilityLabel(opens > 0 ? "Restore the question pane" : "Restore the chat pane")

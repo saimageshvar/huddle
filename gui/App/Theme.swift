@@ -30,7 +30,7 @@ struct PrimaryButton: View {
                 .padding(.horizontal, 16).padding(.vertical, 8)
                 .foregroundColor(T.inkText)
                 .background(RoundedRectangle(cornerRadius: 8).fill(T.ink.opacity(enabled ? (hover.on ? 0.82 : 1) : 0.35)))
-        }.buttonStyle(.plain).disabled(!enabled).keyboardShortcut(shortcut)
+        }.buttonStyle(.plain).disabled(!enabled).keyboardShortcut(shortcut).pointer(active: enabled)
         .onHover { h in withAnimation(Motion.quick) { hover.on = h } }
     }
 }
@@ -45,7 +45,7 @@ struct OutlineButton: View {
             HStack(spacing: 6) { if let i = icon { Image(systemName: i) }; Text(title) }.padding(.horizontal, 12).padding(.vertical, 7)
                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(T.border))
                 .hoverTint()
-        }.buttonStyle(.plain).keyboardShortcut(shortcut)
+        }.buttonStyle(.plain).keyboardShortcut(shortcut).pointer()
     }
 }
 
@@ -53,7 +53,7 @@ struct LinkButton: View {
     let title: String
     let action: () -> Void
     var body: some View {
-        Button(action: action) { Text(title).underline().font(.callout) }.buttonStyle(.plain)
+        Button(action: action) { Text(title).underline().font(.callout) }.buttonStyle(.plain).pointer()
     }
 }
 
@@ -232,7 +232,7 @@ struct AttachArea: View {
                                 Image(nsImage: a.image).resizable().scaledToFill()
                                     .frame(width: 64, height: 64).clipShape(RoundedRectangle(cornerRadius: 8))
                                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(T.border))
-                                    .onTapGesture { call.bigImage = a.path }
+                                    .onTapGesture { call.bigImage = a.path }.pointer()
                                 Button { call.removeImage(key, a.id) } label: {
                                     Image(systemName: "xmark.circle.fill").foregroundColor(T.ink)
                                         .background(Circle().fill(Color(nsColor: .windowBackgroundColor)))
@@ -287,6 +287,25 @@ struct HoverTint: ViewModifier {
     }
 }
 
+final class Inside: ObservableObject { var on = false }
+
+/// Hand cursor over anything clickable; push/pop is balanced even when the view disappears under the pointer.
+struct PointerCursor: ViewModifier {
+    var cursor: NSCursor
+    var active: Bool
+    @StateObject private var inside = Inside()
+    func body(content: Content) -> some View {
+        content
+            .onHover { h in
+                guard active, h != inside.on else { return }
+                inside.on = h
+                if h { cursor.push() } else { NSCursor.pop() }
+            }
+            .onDisappear { if inside.on { inside.on = false; NSCursor.pop() } }
+    }
+}
+
 extension View {
     func hoverTint(_ radius: CGFloat = 8) -> some View { modifier(HoverTint(radius: radius)) }
+    func pointer(_ cursor: NSCursor = .pointingHand, active: Bool = true) -> some View { modifier(PointerCursor(cursor: cursor, active: active)) }
 }

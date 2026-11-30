@@ -9,7 +9,7 @@ struct Rail: View {
             Button { layout.zoomed = false } label: {
                 Image(systemName: "tray").frame(width: 44, height: 40)
                     .overlay(RoundedRectangle(cornerRadius: 10).stroke(T.border))
-            }.buttonStyle(.plain).help("Back to the inbox")
+            }.buttonStyle(.plain).pointer().help("Back to the inbox")
             ForEach(store.calls) { c in Tile(store: store, call: c) }
             Spacer()
         }.padding(.top, 14).frame(width: 64).background(T.faint)
@@ -36,7 +36,7 @@ struct Tile: View {
         .overlay(RoundedRectangle(cornerRadius: 10)
             .stroke(selected ? T.ink : T.border, style: StrokeStyle(lineWidth: selected ? 2 : 1, dash: call.live ? [] : [4, 3])))
         .contentShape(Rectangle())
-        .onTapGesture { store.selected = call.id }
+        .onTapGesture { store.selected = call.id }.pointer()
         .onHover { hover.on = $0 }
         .overlay(alignment: .topLeading) {
             if hover.on {

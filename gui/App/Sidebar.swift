@@ -78,7 +78,7 @@ struct InboxRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(selected ? T.ink.opacity(0.09) : Color.clear)
         .contentShape(Rectangle())
-        .onTapGesture { store.selected = call.id }
+        .onTapGesture { store.selected = call.id }.pointer()
     }
 
     @ViewBuilder var trailing: some View {

@@ -43,7 +43,7 @@ struct ReviewRow: View {
                         if call.answered(i) || editing { Image(systemName: "pencil") }
                         Text(editing ? "Done" : (call.answered(i) ? "Edit" : "Answer"))
                     }.foregroundColor(T.muted).padding(.horizontal, 10).padding(.vertical, 6).hoverTint()
-                }.buttonStyle(.plain)
+                }.buttonStyle(.plain).pointer()
             }
             if editing {
                 Divider()
@@ -54,7 +54,7 @@ struct ReviewRow: View {
                             .padding(10)
                             .background(RoundedRectangle(cornerRadius: 8).fill(on ? Color.accentColor.opacity(0.08) : T.ink.opacity(0.04)))
                             .overlay { if on { RoundedRectangle(cornerRadius: 8).stroke(Color.accentColor, lineWidth: 1.5) } }
-                    }.buttonStyle(.plain)
+                    }.buttonStyle(.plain).pointer()
                 }
                 OtherCard(call: call, i: i)
                 HStack {
@@ -137,7 +137,7 @@ struct SendBackSheet: View {
                 Text(question).foregroundColor(T.muted).lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 0)
             }.contentShape(Rectangle())
-        }.buttonStyle(.plain)
+        }.buttonStyle(.plain).pointer()
         .accessibilityLabel("Send back \(call.header(i)): \(question)")
         .accessibilityAddTraits(on ? .isSelected : [])
         if on {

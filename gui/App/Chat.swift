@@ -38,7 +38,7 @@ struct ChatPane: View {
                         Image(systemName: zoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
                         if zoomed { Text("Exit zoom") }
                     }.padding(.horizontal, 9).padding(.vertical, 6).overlay(RoundedRectangle(cornerRadius: 8).stroke(T.border))
-                }.buttonStyle(.plain).help(zoomed ? "Exit zoom" : "Zoom the chat")
+                }.buttonStyle(.plain).pointer().help(zoomed ? "Exit zoom" : "Zoom the chat")
             }
             if !zoomed { HStack(spacing: 8) { pickers; Spacer() } }
         }.padding(.horizontal, 16).padding(.vertical, 10)
@@ -68,7 +68,7 @@ struct ChatPane: View {
             ForEach(["Explain the options in plain words", "What would you pick, and why?"], id: \.self) { s in
                 Button { call.sendChat(i, s) } label: {
                     Text(s).padding(.horizontal, 12).padding(.vertical, 6).overlay(Capsule().stroke(T.border))
-                }.buttonStyle(.plain)
+                }.buttonStyle(.plain).pointer()
             }
         }
     }
@@ -84,7 +84,7 @@ struct ChatPane: View {
                         .background(RoundedRectangle(cornerRadius: 10).fill(Color(NSColor.controlBackgroundColor)))
                         .overlay(RoundedRectangle(cornerRadius: 10).stroke(T.border))
                         .contentShape(RoundedRectangle(cornerRadius: 10))
-                }.buttonStyle(.plain).help("Stop the answer")
+                }.buttonStyle(.plain).pointer().help("Stop the answer")
             }
         }
         .padding(12)
@@ -108,8 +108,8 @@ struct PasteChip: View {
                 Image(systemName: "paperclip")
                 Button { open.on.toggle() } label: {
                     HStack(spacing: 4) { Text(paste.label); Image(systemName: open.on ? "chevron.up" : "chevron.down") }
-                }.buttonStyle(.plain)
-                if let r = onRemove { Button(action: r) { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain) }
+                }.buttonStyle(.plain).pointer()
+                if let r = onRemove { Button(action: r) { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain).pointer() }
             }
             .font(.callout).padding(.horizontal, 8).padding(.vertical, 4)
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(T.border))
@@ -156,7 +156,7 @@ struct MsgView: View {
                         if let img = NSImage(contentsOfFile: p) {
                             Image(nsImage: img).resizable().scaledToFit().frame(maxWidth: 220, maxHeight: 140)
                                 .clipShape(RoundedRectangle(cornerRadius: 8))
-                                .onTapGesture { call.bigImage = p }
+                                .onTapGesture { call.bigImage = p }.pointer()
                         }
                     }
                     if !msg.text.isEmpty { Text(msg.text).textSelection(.enabled) }
@@ -216,7 +216,7 @@ struct MsgView: View {
                 .font(.caption.weight(.semibold)).padding(.horizontal, 8).padding(.vertical, 3)
                 .foregroundColor(.accentColor)
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.accentColor.opacity(0.6)))
-        }.buttonStyle(.plain).disabled(done)
+        }.buttonStyle(.plain).pointer().disabled(done)
     }
 
     @ViewBuilder func bubble(_ shown: String) -> some View {
@@ -245,7 +245,7 @@ struct MsgView: View {
             HStack(spacing: 4) { Image(systemName: icon); Text(title) }
                 .font(.caption).padding(.horizontal, 8).padding(.vertical, 3)
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(T.border))
-        }.buttonStyle(.plain)
+        }.buttonStyle(.plain).pointer()
     }
 }
 
@@ -279,7 +279,7 @@ struct ModelPicker: View {
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(T.border))
             .contentShape(RoundedRectangle(cornerRadius: 8))
         }
-        .buttonStyle(.plain).fixedSize()
+        .buttonStyle(.plain).pointer().fixedSize()
         .accessibilityLabel("Model and effort: \(Prefs.modelName(prefs.model)), \(prefs.effort) effort")
         .help("Model and effort for the assistant")
         .popover(isPresented: Binding(get: { st.open }, set: { st.open = $0 }), arrowEdge: .bottom) { panel }
@@ -330,7 +330,7 @@ struct PickerRow: View {
             .background(RoundedRectangle(cornerRadius: 6).fill(over.on || lit ? T.faint : Color.clear))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.plain).pointer()
         .onHover { over.on = $0; hover($0) }
     }
 }
