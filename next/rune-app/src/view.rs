@@ -303,9 +303,15 @@ fn header(u: &Ui, l: &Look, wide: bool, cramped: bool) -> El {
         .role("timer").label(format!("{} left", mins(secs)))
         .child(ring(if live { frac_left(secs) } else { 0.0 }, ring_color(l, secs), l.line, 16.0))
         .child(ink(if live { if secs > 0 { format!("{} left", mins(secs)) } else { mins(secs) } } else if u.call.state == CallState::Expired { "Expired".into() } else { "Stopped".into() }, look::nums(12.0, 600.0), l.time(if live { secs } else { 0 })));
-    row().w_full().gap(16.0).center_y()
+    // The one way into the send-back form for the whole call, on every question and on Review.
+    let back = if live {
+        button("send-back".into(), if cramped { "" } else { "Send back…" }, Some(&look::UNDO), Kind::Quiet, l)
+            .label("Send back…").help("Send back to the agent  ⌘⇧↵").on_press(|s: &mut Huddle| s.open_back(None))
+    } else { el() };
+    row().w_full().gap(if cramped { 8.0 } else { 12.0 }).center_y()
         .child(row().grow(1.0).shrink().min_w(0.0).child(meta))
         .child(clock)
+        .child(back)
 }
 
 fn stopped_banner(u: &Ui, l: &Look) -> El {
@@ -581,9 +587,6 @@ fn drawer(u: &Ui, qi: usize, l: &Look, k: &Kit) -> El {
                 .child(chip(format!("note-open-{id}"), note_label, &look::NOTE, l)
                     .on_press_tx(move |s: &mut Huddle, tx: &mut Tx| { if let Some(u) = s.ui_mut(id) { u.drawer = Drawer::Note; u.note[qi].focused = true; } tx.scroll_into_view("drawer-note"); }))
                 .child(keycap("n", l))
-                .child(el().w(10.0))
-                .child(chip(format!("back-open-{id}"), &format!("Send Q{} back", qi + 1), &look::UNDO, l)
-                    .on_press(move |s: &mut Huddle| s.open_back(Some(qi))))
         }
         Drawer::Note => {
             let can = u.call.can_draft(qi);
@@ -649,23 +652,21 @@ fn bottom_bar(u: &Ui, l: &Look, cramped: bool) -> El {
         let open = (0..n).filter(|&i| !u.call.answered(i) && !u.call.q[i].flagged).count();
         format!("The agent will ask {} again{}", qs.join(", "), if open > 0 { format!(" · {open} unanswered skipped") } else { String::new() })
     } else if live && a > 0 && a < n { format!("{} will be skipped", n - a) } else if live && a == 0 { "Pick an answer, or skip and let the agent decide".into() } else { String::new() };
-    let back_ready = u.call.send_back_response().is_some();
     let mut r = row().key("bar-inner").w_full().max_w(880.0).px(if cramped { 20.0 } else { 36.0 }).gap(12.0).center_y()
         .child(dots)
         .child(col().grow(1.0).shrink().min_w(0.0).gap(1.0)
             .child(ink(status, look::ui(13.0, 560.0), l.ink).truncate())
             .child(if skip.is_empty() || cramped { el() } else { ink(skip, SMALL, l.ink3).truncate() }));
     if live {
-        // Whichever action the sheet is set up for carries the accent; the other steps back.
-        let back_first = back_ready;
-        let back = button("send-back".into(), if cramped && !back_first { "" } else if back_ready { "Send back" } else { "Send back…" }, Some(&look::UNDO),
-                          if back_first { Kind::Primary } else if back_ready { Kind::Quiet } else { Kind::Ghost }, l)
-            .label("Send back").on_press_tx(move |s: &mut Huddle, tx: &mut Tx| s.finish(!back_first, tx))
-            .child(if back_first { ink("⌘↵", look::ui(11.5, 600.0), l.on_accent.alpha(0.7)) } else { el() });
-        let submit = button("submit".into(), if a == 0 && n > 1 { "Skip all" } else if a == 0 { "Skip" } else { "Submit" }, if a == 0 { None } else { Some(&look::SEND) }, if a == 0 { Kind::Quiet } else { Kind::Primary }, l)
+        // One action in the bar: Submit, or Send back once a question carries a written reason (⌘↵ means that then).
+        // The way into the send-back form itself is the header button.
+        let back_first = u.call.send_back_response().is_some();
+        let (label, icon_, kind) = if back_first { ("Send back", &look::UNDO, Kind::Primary) }
+            else if a == 0 { (if n > 1 { "Skip all" } else { "Skip" }, &look::SEND, Kind::Quiet) } else { ("Submit", &look::SEND, Kind::Primary) };
+        let go = button("submit".into(), label, if a == 0 && !back_first { None } else { Some(icon_) }, kind, l)
             .on_press_tx(|s: &mut Huddle, tx: &mut Tx| s.finish(false, tx))
-            .child(ink("⌘↵", look::ui(11.5, 600.0), if a == 0 { l.ink3 } else { l.on_accent.alpha(0.7) }));
-        r = if back_first { r.child(back) } else { r.child(back).child(submit) };
+            .child(ink("⌘↵", look::ui(11.5, 600.0), if kind == Kind::Primary { l.on_accent.alpha(0.7) } else { l.ink3 }));
+        r = r.child(go);
     }
     // The bar's contents line up with the sheet's content column.
     row().key("bar").absolute(0.0, 0.0).pin(Some(0.0), None, Some(0.0), Some(0.0)).h(68.0).justify_center().center_y()

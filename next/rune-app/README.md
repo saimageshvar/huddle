@@ -117,7 +117,7 @@ While neither app runs, the hook falls back to Claude Code's own question dialog
 | `↑` `↓` | Move the preview focus · `Space` / `↵` picks it (on Review, `↵` sends) |
 | `←` `→` `Tab` | Previous or next question |
 | `o` `n` `/` | Something else · note · jump to the discussion box |
-| `⌘↵` / `⌘⇧↵` | Submit / send back (also from inside text fields) |
+| `⌘↵` / `⌘⇧↵` | Submit / send back (also from inside text fields); the header's **Send back…** button opens the same form |
 | `⌘1`–`⌘9`, `⌘[` `⌘]` | Jump to a call, previous / next call |
 | `⌘Z` | Undo a send during its 5 s grace |
 | `⌘⇧T` | Next theme |

@@ -239,6 +239,33 @@ mod tests {
     }
 
     #[test]
+    fn one_send_back_entry_sits_in_the_header_on_every_question_and_review() {
+        for size in [(720.0, 560.0), (1280.0, 800.0)] {
+            let mut rt = rt_sized(size);
+            rt.update(|s, _| { s.calls.clear(); s.sel = None; s.arrive(demo_requests().remove(0), None); });
+            for _ in 0..30 { rt.frame(1.0 / 60.0); }
+            for step in 0..3 {
+                let n = rt.elements().iter().filter(|e| e.key.as_deref().is_some_and(|k| k == "send-back" || k.starts_with("back-open"))).count();
+                assert_eq!(n, 1, "{size:?} step {step}: exactly one send-back control");
+                let [_, y, _, h] = rt.presented("send-back").unwrap().0;
+                let [_, hy, _, hh] = rt.presented("head").unwrap().0;
+                assert!(y >= hy && y + h <= hy + hh + 1.0, "it lives in the header");
+                key(&mut rt, Key::Right, Mods::default());
+                for _ in 0..30 { rt.frame(1.0 / 60.0); }
+            }
+            assert!(rt.state.calls[0].review || rt.state.calls[0].qi == 0);
+            let (x, y) = rt.find("send-back").unwrap();
+            rt.pointer_move(x, y); rt.pointer_down(x, y); rt.pointer_up(x, y);
+            for _ in 0..20 { rt.frame(1.0 / 60.0); }
+            assert!(rt.state.back_open, "the header button opens the form");
+            key(&mut rt, Key::Escape, Mods::default());
+            rt.update(|s, _| { s.calls[0].reason[0].replace_text("no"); s.synced(1, state::Field::Reason, 0); });
+            for _ in 0..30 { rt.frame(1.0 / 60.0); }
+            assert!(rt.find("submit").is_some() && rt.find("send-back").is_some(), "the bar keeps one action (it reads Send back now)");
+        }
+    }
+
+    #[test]
     fn the_send_back_form_traps_esc_and_sends_a_mix() {
         let mut rt = rt();
         let req = demo_requests().remove(0);

@@ -571,3 +571,13 @@ is taken. Screenshots: `shots/base/*-{light,dark}.png`, `shots/live-*.png`, `sho
   `the_dock_is_only_reserved_for_questions_with_previews`.
 - Shots: `shots/polish2/2-dock-720x{560,700}-{light,dark}.png`, `2-beside-1440x900-light.png`. (560 pt wide is below the
   720 pt minimum window, so 720x560 and 720x700 stand in.)
+
+## 3: one send-back entry
+
+- Saw: "Send Qn back" under every question, plus a second "Send back…" in the footer, so three places for one action.
+- Changed: like the Swift app (its header carries "Send back…" beside the clock), one **Send back…** button sits in the
+  sticky header next to the countdown, on every question and on Review (icon only when the sheet is cramped).
+  It opens the existing form on the question on screen. The per-question chip is gone. The bar has a single action:
+  Submit or Skip, which reads **Send back** (primary, ⌘↵) once a question carries a written reason. ⌘⇧↵ and the Call menu
+  item are unchanged. Test `one_send_back_entry_sits_in_the_header_on_every_question_and_review`.
+- Shots: `shots/polish2/3-back-*.png`.
