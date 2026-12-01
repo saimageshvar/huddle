@@ -151,8 +151,8 @@ becomes Apply suggestion. `cargo test -- --ignored real_claude` does the same ag
   key focus. The Dock icon's menu lists the waiting calls; pick one to open it.
 - Idle CPU ≈ 1 % with nine waiting calls (`ambient_fps(24)`, no endless loops).
 - Width-aware: the discussion (280–400 pt, 30 % of the window) is always open; the inbox rail shrinks to a
-  strip below 1000 pt; the preview sits beside the options once the sheet is 720 pt, otherwise it floats on hover
-  and opens inline under the keyboard-focused option; compact sheet under 560 pt. Minimum window 720 x 480.
+  strip below 1000 pt; the preview sits beside the options once the sheet is 720 pt, otherwise it lives in a fixed dock above the
+  answer bar (hover shows an option's preview there, focus and picks keep it fixed; no dock for questions without previews); compact sheet under 560 pt. Minimum window 720 x 480.
 
 ## Known gaps
 

@@ -552,3 +552,22 @@ is taken. Screenshots: `shots/base/*-{light,dark}.png`, `shots/live-*.png`, `sho
   delay, Right/Left/Tab/Shift-Tab, Review and tab clicks, at 720 and 1280 pt, that the puck sits in the shown
   question's tab and no second highlight exists.
 - Shots: `shots/polish2/1-tab-{light,dark}.png`.
+
+## 2: preview dock
+
+- Saw: in the narrow single column the hover preview floated under the row (covering the options being moved
+  across) and keyboard focus pushed an inline preview into the list, moving options.
+- Changed: a question with previews and no room beside the options gets a **preview dock**: a fixed-height panel
+  (20 % of the window, 100-210 pt) pinned just above the answer bar, titled "Preview of <option>". It shows the
+  hovered option, else the keyboard-focused one, else the first pick; content cross-fades (blur replace) in place.
+  The popover, the inline preview and the `deliberate` focus flag are gone; keyboard moves clear hover. Hovering an
+  option without a preview leaves the dock as it was, and pointer-leave lets go only after 150 ms (`hover_off`),
+  so crossing the gap between rows never blinks. Questions without previews reserve nothing; the sheet's top
+  spacing tightens when a dock is shown. Wide layouts keep the beside pane.
+- Cost: at 720x560 the list viewport is small (about one and a half options) because the sheet is only ~400 pt wide;
+  the list scrolls, the dock does not.
+- Tests: `hover_previews_show_in_a_fixed_dock_and_move_nothing` (real pointer moves down through the gap at 720x900 and
+  1000x700: every option, the dock and the bar keep their rects each frame; the shown option never blinks),
+  `the_dock_is_only_reserved_for_questions_with_previews`.
+- Shots: `shots/polish2/2-dock-720x{560,700}-{light,dark}.png`, `2-beside-1440x900-light.png`. (560 pt wide is below the
+  720 pt minimum window, so 720x560 and 720x700 stand in.)

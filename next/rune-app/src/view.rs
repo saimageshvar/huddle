@@ -31,16 +31,15 @@ pub fn view(s: &Huddle, cx: &mut Cx<Huddle>) -> El {
             // discussion to its minimum as it narrows, and the sheet takes what is left.
             let metrics = move |w: f32| (if !show_rail { 0.0 } else if w < RAIL_FULL_FROM { RAIL_COMPACT } else { 252.0 }, (w * 0.30).clamp(280.0, 400.0));
             // 0: cramped (< 560 pt), 1: options only, 2: room for the preview beside them.
-            let (room, avail, rail_w, chat_w) = cx.window_layout_with("root", move |r| {
+            let (room, _avail, rail_w, chat_w) = cx.window_layout_with("root", move |r| {
                 let (rw, cw) = metrics(r[2]);
                 let w = r[2] - rw - cw - 36.0;
                 (if w >= 720.0 { 2u8 } else if w >= 560.0 { 1 } else { 0 }, w, rw, cw)
             }).unwrap_or((2, 700.0, 252.0, 340.0));
             let wide = room == 2;
             if show_rail { r = r.child(rail(s, &l, &k, rail_w < 100.0)); }
-            r = r.child(sheet(s, u, &l, &k, wide, room == 0));
+            r = r.child(sheet(s, u, &l, &k, wide, room == 0, win_h));
             r = r.child(chat(s, u, &l, &k, &mut layer, chat_w));
-            if room < 2 && let Some(p) = hover_preview(u, &l, &k, (avail - if room == 0 { 64.0 } else { 100.0 }).clamp(240.0, 640.0)) { layer.push(p); }
             r
         }
     };
@@ -259,11 +258,13 @@ fn rail(s: &Huddle, l: &Look, k: &Kit, compact: bool) -> El {
 
 // ---------- the sheet ----------
 
-fn sheet(s: &Huddle, u: &Ui, l: &Look, k: &Kit, wide: bool, cramped: bool) -> El {
+fn sheet(s: &Huddle, u: &Ui, l: &Look, k: &Kit, wide: bool, cramped: bool, win_h: f32) -> El {
     let id = u.id;
     let qi = u.qi;
     let live = u.call.live();
-    let mut content = col().key("content").w_full().max_w(880.0).px(if cramped { 20.0 } else { 36.0 }).pt(28.0).pb(112.0).gap(20.0)
+    // Without room beside the options, a question with previews gets a dock of reserved height above the bar.
+    let dock = !wide && !u.review && u.any_preview(qi);
+    let mut content = col().key("content").w_full().max_w(880.0).px(if cramped { 20.0 } else { 36.0 }).pt(if dock { 12.0 } else { 28.0 }).pb(if dock { 16.0 } else { 112.0 }).gap(if dock { 12.0 } else { 20.0 })
         // The countdown stays in view while a long question, note or drawer scrolls under it.
         .child(header(u, l, wide, cramped).key("head").fill(l.card).py(8.0).sticky_top(0.0)
             .stuck_shadow(rune::Shadow { x: 0.0, y: 6.0, blur: 12.0, spread: -6.0, color: l.shadow, inset: false }));
@@ -272,7 +273,7 @@ fn sheet(s: &Huddle, u: &Ui, l: &Look, k: &Kit, wide: bool, cramped: bool) -> El
     content = content.child(if u.review && u.n() > 1 { review(u, l) } else { question(u, qi, l, k, wide) });
 
     let scroll = col().key(format!("scroll-{id}")).w_full().grow(1.0).min_h(0.0).items_center()
-        .scroll(ScrollSpec::default()).scroll_edge_fade(18.0).scroll_margin(92.0).child(content);
+        .scroll(ScrollSpec::default()).scroll_edge_fade(18.0).scroll_margin(if dock { 16.0 } else { 92.0 }).child(content);
 
     let surface = el().key(format!("surface-{id}")).matched(format!("call-{id}").as_str()).matched_in_place().matched_motion(look::FLIGHT)
         .absolute(0.0, 0.0).w_full().h_full().radius(18.0).fill(l.card).shadow(6.0, 28.0, l.shadow).border(1.0, l.line_soft);
@@ -282,6 +283,7 @@ fn sheet(s: &Huddle, u: &Ui, l: &Look, k: &Kit, wide: bool, cramped: bool) -> El
         .child(surface)
         .child(col().key("sheet-body").w_full().h_full().radius(18.0).clip_rounded(18.0)
             .child(scroll)
+            .child(if dock { preview_dock(u, qi, l, k, cramped, (win_h * 0.2).clamp(100.0, 210.0)) } else { el() })
             .child(bottom_bar(u, l, cramped)))
 }
 
@@ -429,7 +431,7 @@ fn question(u: &Ui, qi: usize, l: &Look, k: &Kit, wide: bool) -> El {
 }
 
 fn options(u: &Ui, qi: usize, l: &Look, k: &Kit, wide: bool) -> El {
-    let inline_preview = !wide;
+    let tag_previews = !wide;
     let id = u.id;
     let q = &u.call.request.questions[qi];
     let multi = u.call.multi(qi);
@@ -445,16 +447,24 @@ fn options(u: &Ui, qi: usize, l: &Look, k: &Kit, wide: bool) -> El {
         let focus = u.focus[qi] == oi;
         let (label, desc) = if other { ("Something else".to_string(), Some("Write your own answer".to_string())) }
                             else { (q.options[oi].label.clone(), q.options[oi].description.clone().filter(|d| !d.is_empty())) };
+        let previewable = !other && has_preview(q, oi);
         let mut card = row().key(format!("opt-{oi}")).w_full().px(14.0).py(11.0).gap(12.0).items_start().radius(14.0)
             .role(if multi { "checkbox" } else { "radio" }).label(label.clone()).checked(on).focusable(true)
             .cursor(Cursor::Pointer).hover(l.ink.alpha(0.035)).press_scale(0.985).motion(look::PICK)
             .on_press_tx(move |s: &mut Huddle, tx: &mut Tx| s.pick(id, qi, oi, tx))
-            .on_hover_change(move |s: &mut Huddle, h: bool, _tx: &mut Tx| if let Some(u) = s.ui_mut(id) {
+            .on_hover_change(move |s: &mut Huddle, h: bool, _tx: &mut Tx| {
+                let t = s.clock;
+                let Some(u) = s.ui_mut(id) else { return };
                 if h {
-                    u.hover = Some((qi, oi));
+                    // An option with nothing to preview leaves the dock as it was.
+                    if previewable { u.hover = Some((qi, oi)); }
+                    u.hover_off = None;
                     // Beside the options the preview pane follows the pointer; it moves nothing, so it may.
                     if wide { u.focus[qi] = oi; }
-                } else if u.hover == Some((qi, oi)) { u.hover = None; }
+                } else if u.hover.is_some() {
+                    // Leaving a row only lets go after a beat: the next row's enter cancels it, so the gap between rows is calm.
+                    u.hover_off = Some(t + 0.15);
+                }
             });
         if !on {
             // Focus is a ring only; tint and a filled check belong to selection.
@@ -486,7 +496,7 @@ fn options(u: &Ui, qi: usize, l: &Look, k: &Kit, wide: bool) -> El {
                     row().key("rec").h(20.0).px(7.0).center().radius(10.0).border(1.0, l.line).child(ink("Recommended", look::ui(11.0, 600.0), l.ink3))
                 } else { el() })
                 .child(if sugg.contains(&oi) && !other { suggested_tag(l) } else { el() })
-                .child(if inline_preview && !other && has_preview(q, oi) { ink("Preview", TINY, l.ink3).key("has-preview") } else { el() }));
+                .child(if tag_previews && !other && has_preview(q, oi) { ink("Preview", TINY, l.ink3).key("has-preview") } else { el() }));
         if let Some(d) = desc { texts = texts.child(ticked(&d, BODY, l.ink2, l).wrap()); }
         if other && on {
             texts = texts.child(
@@ -500,10 +510,6 @@ fn options(u: &Ui, qi: usize, l: &Look, k: &Kit, wide: bool) -> El {
         card = card.child(mark).child(texts);
         if !live { card = card.opacity(0.6); }
         c = c.child(card);
-        if inline_preview && focus && u.deliberate[qi] && !other && has_preview(q, oi) {
-            c = c.child(row().key(format!("inline-pv-{oi}")).w_full().child(preview(u, qi, l, k, false))
-                .transition(Transition::offset(0.0, -8.0).combined(Transition::opacity())).motion(look::GLIDE));
-        }
     }
     c
 }
@@ -512,18 +518,29 @@ fn has_preview(q: &huddle_core::wire::Question, oi: usize) -> bool {
     q.options.get(oi).and_then(|o| o.preview.as_deref()).is_some_and(|p| !p.trim().is_empty())
 }
 
-/// The preview of the option under the pointer, floating under its row. It is inert (the pointer
-/// goes through it to the rows below) and moves nothing, so hovering down a list never reflows it.
-fn hover_preview(u: &Ui, l: &Look, k: &Kit, width: f32) -> Option<El> {
-    let (qi, oi) = u.hover.filter(|h| h.0 == u.qi && !u.review)?;
+/// The preview dock: a fixed-height panel above the answer bar. It shows the option under the pointer, else the
+/// keyboard focus or pick, so hovering moves no row and covers none; its content cross-fades in place.
+fn preview_dock(u: &Ui, qi: usize, l: &Look, k: &Kit, cramped: bool, height: f32) -> El {
     let q = &u.call.request.questions[qi];
-    if !has_preview(q, oi) || (u.deliberate[qi] && u.focus[qi] == oi) { return None; }
-    let src = q.options[oi].preview.as_deref()?;
-    Some(col().key("hover-preview").w(width).max_h(240.0).padding(14.0).radius(14.0).fill(l.sunk).border(1.0, l.line)
-        .shadow(8.0, 28.0, l.shadow).clip_rounded(14.0).inert()
-        .anchored(format!("opt-{oi}"), rune::Side::Bottom, rune::Align::Start, 4.0)
-        .transition(Transition::offset(0.0, -6.0).combined(Transition::opacity())).motion(look::GLIDE)
-        .child(Markdown::new(src).wrap_code(true).render(&md_style(l, k))))
+    let shown = u.preview(qi);
+    let content = match shown {
+        Some((oi, src)) => col().key(format!("dockpv-{oi}")).w_full().h_full().min_h(0.0)
+            .transition(Transition::blur_replace()).motion(look::GLIDE)
+            .child(ink(format!("Preview of {}", look::bare(&q.options[oi].label)), TINY, l.ink3).px(16.0).pt(10.0).pb(4.0).truncate())
+            .child(col().w_full().grow(1.0).min_h(0.0).px(16.0).pb(12.0).scroll(ScrollSpec::default()).scroll_edge_fade(14.0)
+                .child(Markdown::new(src).scroll_wide(true).wrap_code(false)
+                    .diff_frame(|card, _| el().w_full().radius(10.0).clip_rounded(10.0).scroll_x().scroll_edge_fade(20.0).child(card))
+                    .render(&md_style(l, k)))),
+        None => col().key("dockpv-none").w_full().h_full().center().gap(4.0)
+            .transition(Transition::blur_replace()).motion(look::GLIDE)
+            .child(ink("Hover or focus an option to preview it", look::ui(12.5, 560.0), l.ink3)),
+    };
+    let panel = col().key(format!("dock-{}-{qi}", u.id)).w_full().max_w(880.0).h(height).radius(14.0).fill(l.sunk).border(1.0, l.line_soft)
+        .clip_rounded(14.0).role("region").label("Preview").child(content);
+    // 76 pt below: the answer bar's 68 plus a gap, so the dock sits just above it.
+    row().key("dock").w_full().justify_center().px(if cramped { 20.0 } else { 36.0 }).pt(8.0).pb(76.0)
+        .transition(Transition::offset(0.0, 10.0).combined(Transition::opacity())).motion(look::GLIDE)
+        .child(panel)
 }
 
 fn suggested_tag(l: &Look) -> El {

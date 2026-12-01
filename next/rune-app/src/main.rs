@@ -507,6 +507,8 @@ mod tests {
             rt.update(|s, _| { s.calls.clear(); s.sel = None; s.arrive(demo_requests().remove(0), None); });
             for _ in 0..30 { rt.frame(1.0 / 60.0); }
             // A click pick (Magic links, no preview) stays on Q1: only Q1's tab is lit, Q2 just gets an arrow.
+            rt.update(|_, tx| tx.scroll_into_view("opt-2"));
+            for _ in 0..40 { rt.frame(1.0 / 60.0); }
             let (x, y) = rt.find("opt-2").unwrap();
             rt.pointer_move(x, y); rt.pointer_down(x, y); rt.pointer_up(x, y);
             for f in 0..90 { rt.frame(1.0 / 60.0); assert_tab_is_shown(&rt, f > 20, "after a click pick"); }
@@ -541,22 +543,67 @@ mod tests {
     }
 
     #[test]
-    fn hover_previews_float_and_close_without_moving_rows() {
+    fn hover_previews_show_in_a_fixed_dock_and_move_nothing() {
+        for size in [(720.0, 900.0), (1000.0, 700.0)] {
+            let mut rt = rt_sized(size);
+            rt.update(|s, _| { s.calls.clear(); s.sel = None; s.arrive(demo_requests().remove(0), None); });
+            for _ in 0..40 { rt.frame(1.0 / 60.0); }
+            let shown = |rt: &rune::Runtime<Huddle>| rt.state.calls[0].preview(0).map(|p| p.0);
+            let keys = ["opt-0", "opt-1", "opt-2", "dock-1-0", "scroll-1", "bar"];
+            let at = |rt: &rune::Runtime<Huddle>| keys.map(|k| rt.presented(k).map(|p| p.0));
+            assert!(rt.find("dock-1-0").is_some(), "{size:?}: a question with previews reserves the dock");
+            assert!(rt.find("dockpv-0").is_some(), "{size:?}: it shows the focused option at rest");
+            let rest = at(&rt);
+            // Pointer from the centre of option 1 down through the gap to option 2: the dock follows, never blinks.
+            let (x, y1) = rt.find("opt-1").unwrap();
+            let (_, y2) = rt.find("opt-2").unwrap();
+            let mut seen = Vec::new();
+            for i in 0..=40 {
+                rt.pointer_move(x, y1 + (y2 - y1) * i as f32 / 40.0);
+                for _ in 0..3 { rt.frame(1.0 / 60.0); }
+                assert_eq!(at(&rt), rest, "{size:?}: no row or panel moves while hovering");
+                let o = shown(&rt);
+                if seen.last() != Some(&o) { seen.push(o); }
+            }
+            assert_eq!(seen, [Some(1)], "{size:?}: hovering Magic links (no preview) keeps the last preview, no blink: {seen:?}");
+            let (_, y0) = rt.find("opt-0").unwrap();
+            rt.pointer_move(x, y0); for _ in 0..30 { rt.frame(1.0 / 60.0); }
+            assert_eq!(shown(&rt), Some(0));
+            rt.pointer_move(x, y1); for _ in 0..30 { rt.frame(1.0 / 60.0); }
+            assert_eq!(shown(&rt), Some(1));
+            assert!(rt.find("dockpv-1").is_some(), "{size:?}: the hovered option's preview is in the dock");
+            // Pointer leaves: after a short delay the dock returns to the focused option.
+            rt.pointer_move(5.0, 5.0);
+            for _ in 0..3 { rt.frame(1.0 / 60.0); }
+            assert_eq!(shown(&rt), Some(1), "a short hover-out delay");
+            for _ in 0..30 { rt.frame(1.0 / 60.0); }
+            assert_eq!(shown(&rt), Some(0));
+            assert_eq!(at(&rt), rest);
+            // Keyboard focus is fixed in the dock; a pick keeps it there after the pointer leaves.
+            key(&mut rt, Key::Down, Mods::default());
+            for _ in 0..30 { rt.frame(1.0 / 60.0); }
+            assert_eq!(shown(&rt), Some(1));
+            assert_eq!(at(&rt), rest);
+            rt.pointer_move(x, y0); rt.pointer_down(x, y0); rt.pointer_up(x, y0);
+            rt.pointer_move(5.0, 5.0); for _ in 0..30 { rt.frame(1.0 / 60.0); }
+            assert_eq!(shown(&rt), Some(0), "the picked option stays in the dock");
+            assert!(rt.find("hover-preview").is_none() && rt.find("inline-pv-1").is_none());
+        }
+    }
+
+    #[test]
+    fn the_dock_is_only_reserved_for_questions_with_previews() {
         let mut rt = rt_sized((720.0, 560.0));
+        rt.update(|s, _| { s.calls.clear(); s.sel = None; s.arrive(demo_requests().remove(1), None); s.calls[0].qi = 1; });
+        for _ in 0..40 { rt.frame(1.0 / 60.0); }
+        assert!(rt.find("opt-1").is_some() && rt.find("dock").is_none(), "Steps has no previews: no dock");
+        rt.update(|s, _| s.calls[0].qi = 0);
+        for _ in 0..40 { rt.frame(1.0 / 60.0); }
+        assert!(rt.find("dock").is_some(), "Layout has previews: dock");
+        let mut rt = rt_sized((1280.0, 800.0));
         rt.update(|s, _| { s.calls.clear(); s.sel = None; s.arrive(demo_requests().remove(0), None); });
-        for _ in 0..30 { rt.frame(1.0 / 60.0); }
-        let before = rt.find("opt-2").unwrap();
-        let (x, y) = rt.find("opt-1").unwrap();
-        rt.pointer_move(x, y); for _ in 0..30 { rt.frame(1.0 / 60.0); }
-        assert_eq!(rt.state.calls[0].hover, Some((0, 1)));
-        assert!(rt.find("hover-preview").is_some(), "the hovered option's preview floats");
-        assert_eq!(rt.find("opt-2").unwrap(), before, "nothing below moves");
-        rt.pointer_move(5.0, 5.0); for _ in 0..30 { rt.frame(1.0 / 60.0); }
-        assert!(rt.state.calls[0].hover.is_none() && rt.find("hover-preview").is_none(), "leaving closes it");
-        assert!(rt.find("inline-pv-1").is_none());
-        key(&mut rt, Key::Down, Mods::default());
-        for _ in 0..30 { rt.frame(1.0 / 60.0); }
-        assert!(rt.find("inline-pv-1").is_some(), "keyboard focus keeps its inline preview");
+        for _ in 0..40 { rt.frame(1.0 / 60.0); }
+        assert!(rt.find("dock").is_none() && rt.find("preview-1-0").is_some(), "wide: the pane sits beside the options instead");
     }
 
     #[test]
