@@ -581,3 +581,12 @@ is taken. Screenshots: `shots/base/*-{light,dark}.png`, `shots/live-*.png`, `sho
   Submit or Skip, which reads **Send back** (primary, ⌘↵) once a question carries a written reason. ⌘⇧↵ and the Call menu
   item are unchanged. Test `one_send_back_entry_sits_in_the_header_on_every_question_and_review`.
 - Shots: `shots/polish2/3-back-*.png`.
+
+## 4: clear answer
+
+- Swift has a "Clear answer" link and Space on a picked single choice un-picks it; Rune had neither.
+- Added: `clear_answer` (picks, "Something else" text, pending auto-advance, nudge) with a **Clear answer** chip beside
+  "Pick one" that only exists while the question has a pick or typed text, bare Backspace/Delete, Space on the picked
+  single choice, and a Call menu item "Clear Answer". Focus stays on the option that was picked. Listed in the help sheet
+  and README. Not undoable (a re-pick is one key). Test `clear_answer_unpicks_and_clears_other_text`.
+- Shots: `shots/polish2/4-*.png`.

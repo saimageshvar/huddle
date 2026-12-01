@@ -116,6 +116,7 @@ While neither app runs, the hook falls back to Claude Code's own question dialog
 | `1`–`9` | Pick an option (the last number is Something else); on Review, open that question |
 | `↑` `↓` | Move the preview focus · `Space` / `↵` picks it (on Review, `↵` sends) |
 | `←` `→` `Tab` | Previous or next question |
+| `⌫` | Clear this question's answer (also Space on the picked single choice, as in the Swift app) |
 | `o` `n` `/` | Something else · note · jump to the discussion box |
 | `⌘↵` / `⌘⇧↵` | Submit / send back (also from inside text fields); the header's **Send back…** button opens the same form |
 | `⌘1`–`⌘9`, `⌘[` `⌘]` | Jump to a call, previous / next call |

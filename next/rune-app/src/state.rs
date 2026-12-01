@@ -207,6 +207,18 @@ impl Huddle {
         }
     }
 
+    /// Clears a question's pick(s) and its "Something else" text, so it counts as unanswered again.
+    /// Focus stays where it was and a pending auto-advance is dropped.
+    pub fn clear_answer(&mut self, id: u64, qi: usize) {
+        if self.advance_at.is_some_and(|a| a.0 == id) { self.advance_at = None; }
+        self.nudge = None;
+        let Some(u) = self.ui_mut(id) else { return };
+        if !u.call.live() { return; }
+        u.call.clear(qi);
+        u.other[qi].replace_text("");
+        u.other[qi].focused = false;
+    }
+
     fn ensure_sink(&mut self, id: u64) {
         let Some(h) = self.handle.clone() else { return };
         let Some(u) = self.ui_mut(id) else { return };
@@ -648,7 +660,11 @@ pub fn on_key(s: &mut Huddle, e: &KeyEvent, tx: &mut Tx) -> bool {
                 let k = d.parse::<usize>().unwrap_or(0);
                 if (1..=n_opts + 1).contains(&k) { s.pick_with(id, qi, k - 1, true, tx); }
             }
-            " " => { let f = u.focus[qi]; s.pick_with(id, qi, f, true, tx); }
+            // As in the Swift app, Space on the picked single choice lets it go.
+            " " => {
+                let f = u.focus[qi];
+                if !u.call.multi(qi) && u.call.q[qi].picked.contains(&f) { s.clear_answer(id, qi); } else { s.pick_with(id, qi, f, true, tx); }
+            }
             "o" => s.pick(id, qi, n_opts, tx),
             "n" => {
                 if let Some(u) = s.cur_mut() { u.drawer = Drawer::Note; u.note[qi].focused = true; }
@@ -663,6 +679,7 @@ pub fn on_key(s: &mut Huddle, e: &KeyEvent, tx: &mut Tx) -> bool {
                 u.focus[qi] = f.clamp(0, n_opts as isize) as usize;
                     }
         }
+        Key::Backspace | Key::Delete => s.clear_answer(id, qi),
         Key::Left => s.go_q(-1),
         Key::Right => s.go_q(1),
         Key::Tab => s.go_q(if m.shift { -1 } else { 1 }),

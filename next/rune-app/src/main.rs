@@ -46,6 +46,7 @@ fn menus() -> Vec<MenuItem<Huddle>> {
         MenuItem::separator().menu("Call"),
         item("Previous Question  ←", None, "Call", |s, _| s.go_q(-1)),
         item("Next Question  →", None, "Call", |s, _| s.go_q(1)),
+        item("Clear Answer  ⌫", None, "Call", |s, _| if let Some(u) = s.cur().filter(|u| !u.review) { let (id, qi) = (u.id, u.qi); s.clear_answer(id, qi); }),
         item("Add a Note  n", None, "Call", |s, tx| {
             if let Some(u) = s.cur_mut().filter(|u| !u.review) { let qi = u.qi; u.drawer = state::Drawer::Note; u.note[qi].focused = true; tx.scroll_into_view("drawer-note"); }
         }),
@@ -567,6 +568,49 @@ mod tests {
             for f in 0..60 { rt.frame(1.0 / 60.0); assert_tab_is_shown(&rt, f > 25, "after clicking Q1's tab"); }
             assert_eq!(rt.state.calls[0].qi, 0);
         }
+    }
+
+    #[test]
+    fn clear_answer_unpicks_and_clears_other_text() {
+        let mut rt = rt_sized((1280.0, 800.0));
+        rt.update(|s, _| { s.calls.clear(); s.sel = None; s.arrive(demo_requests().remove(1), None); });
+        for _ in 0..30 { rt.frame(1.0 / 60.0); }
+        assert!(rt.find("clear-1").is_none(), "nothing to clear yet: no control");
+        key(&mut rt, Key::Text("2".into()), Mods::default());
+        for _ in 0..60 { rt.frame(1.0 / 60.0); }
+        let q = rt.state.calls[0].qi;
+        assert!(rt.state.calls[0].call.answered(q) && q == 0, "Centered card has a preview, so it stays");
+        assert!(rt.find("clear-1").is_some(), "an answered question offers Clear answer");
+        let (x, y) = rt.find("clear-1").unwrap();
+        rt.pointer_move(x, y); rt.pointer_down(x, y); rt.pointer_up(x, y);
+        for _ in 0..30 { rt.frame(1.0 / 60.0); }
+        assert!(!rt.state.calls[0].call.answered(q) && rt.find("clear-1").is_none(), "the chip clears it and goes away");
+        assert_eq!(rt.state.calls[0].focus[q], 1, "focus stays on the option that was picked");
+        // Backspace clears too, including the Something else text; Space on the picked single choice lets it go.
+        key(&mut rt, Key::Text("o".into()), Mods::default());
+        rt.key(KeyEvent { key: Key::Text("my own".into()), mods: Mods::default() }); rt.frame(1.0 / 60.0);
+        assert!(rt.state.calls[0].call.answered(q));
+        key(&mut rt, Key::Escape, Mods::default());
+        for _ in 0..3 { rt.frame(1.0 / 60.0); }
+        key(&mut rt, Key::Backspace, Mods::default());
+        assert!(!rt.state.calls[0].call.answered(q) && rt.state.calls[0].other[q].text.is_empty() && !rt.state.typing());
+        key(&mut rt, Key::Text("1".into()), Mods::default());
+        key(&mut rt, Key::Text(" ".into()), Mods::default());
+        assert!(!rt.state.calls[0].call.answered(q), "Space on the picked choice clears it");
+        // Multi-select: clears every pick. A pending auto-advance does not fire after a clear.
+        key(&mut rt, Key::Right, Mods::default());
+        for _ in 0..30 { rt.frame(1.0 / 60.0); }
+        let m = rt.state.calls[0].qi;
+        for k in ["1", "2"] { key(&mut rt, Key::Text(k.into()), Mods::default()); }
+        assert_eq!(rt.state.calls[0].call.q[m].picked.len(), 2);
+        key(&mut rt, Key::Delete, Mods::default());
+        assert!(rt.state.calls[0].call.q[m].picked.is_empty());
+        rt.update(|s, _| { s.calls[0].qi = 0; });
+        key(&mut rt, Key::Text("3".into()), Mods::default());
+        assert!(rt.state.advance_at.is_some());
+        key(&mut rt, Key::Backspace, Mods::default());
+        for _ in 0..60 { rt.frame(1.0 / 60.0); }
+        assert_eq!(rt.state.calls[0].qi, 0, "clearing cancels the auto-advance");
     }
 
     #[test]

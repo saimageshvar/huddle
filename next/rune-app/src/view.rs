@@ -48,6 +48,7 @@ pub fn view(s: &Huddle, cx: &mut Cx<Huddle>) -> El {
         .on_key_preview(|s: &mut Huddle, e: &rune::KeyEvent, tx: &mut Tx| {
             // Space too: it picks the focused option even when a clicked button still holds focus.
             let nav = matches!(&e.key, rune::Key::Tab | rune::Key::Left | rune::Key::Right | rune::Key::Up | rune::Key::Down)
+                || matches!(&e.key, rune::Key::Backspace | rune::Key::Delete)
                 || matches!(&e.key, rune::Key::Text(t) if t == " " || (t.len() == 1 && t.chars().all(|c| c.is_ascii_digit())));
             if nav && !s.typing() && !s.back_open && !e.mods.cmd { crate::state::on_key(s, e, tx) } else { false }
         }).child(titlebar(s, &l, inset)).child(body);
@@ -419,7 +420,7 @@ fn question(u: &Ui, qi: usize, l: &Look, k: &Kit, wide: bool) -> El {
     if u.n() == 1 { sub = sub.child(ink(u.call.header(qi), TINY, l.accent_ink)).child(ink("·", TINY, l.ink3)); }
     let head = col().gap(6.0)
         .child(ticked(&q.question, QUESTION, l.ink, l).wrap())
-        .child(sub.child(ink(hint, TINY, l.ink3)));
+        .child(sub.child(ink(hint, TINY, l.ink3)).child(clear_chip(u, qi, l)));
     let beside = u.any_preview(qi) && wide;
     let opts = options(u, qi, l, k, beside);
     let below = drawer(u, qi, l, k);
@@ -434,6 +435,15 @@ fn question(u: &Ui, qi: usize, l: &Look, k: &Kit, wide: bool) -> El {
     col().key(format!("q-{}-{qi}", u.id)).w_full().gap(18.0)
         .transition(Transition::offset(0.0, 10.0).combined(Transition::opacity())).motion(look::GLIDE)
         .child(head).child(body)
+}
+
+/// "Clear answer": only while the question has a pick or typed text.
+fn clear_chip(u: &Ui, qi: usize, l: &Look) -> El {
+    let id = u.id;
+    if !u.call.live() || !(u.call.answered(qi) || !u.call.q[qi].picked.is_empty() || !u.other[qi].text.is_empty()) { return el(); }
+    chip(format!("clear-{id}"), "Clear answer", &look::CLOSE, l).help("Clear answer  ⌫")
+        .transition(Transition::scale(0.9).combined(Transition::opacity())).motion(look::POP)
+        .on_press(move |s: &mut Huddle| s.clear_answer(id, qi))
 }
 
 fn options(u: &Ui, qi: usize, l: &Look, k: &Kit, wide: bool) -> El {
@@ -1107,7 +1117,7 @@ fn quit_sheet(s: &Huddle, l: &Look) -> El {
 fn help(l: &Look) -> El {
     let rows: &[(&str, &str)] = &[
         ("1 – 9", "Pick an option"), ("↑ ↓", "Move focus · Space picks"), ("← → Tab", "Previous / next question"),
-        ("o", "Something else"), ("n", "Add a note"), ("/", "Jump to the discussion box"),
+        ("Space", "Pick, or clear the picked one"), ("⌫", "Clear this answer"), ("o", "Something else"), ("n", "Add a note"), ("/", "Jump to the discussion box"),
         ("⌘↵", "Submit"), ("⌘⇧↵", "Send back"), ("⌘Z", "Undo a send (5 s)"), ("⌘1 – ⌘9", "Jump to a call"), ("⌘[  ⌘]", "Previous / next call"), ("⌘F", "Filter the inbox (6+ calls)"), ("⌘⇧T", "Next theme"),
         ("Esc", "Leave a field, close a panel"), ("/note …", "In the discussion: draft a note"), ("?", "This sheet"),
     ];
