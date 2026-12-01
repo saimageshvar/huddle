@@ -5,8 +5,8 @@
 #   ./run.sh --bundle   only build the .app
 set -e
 cd "$(dirname "$0")"
-cargo build --release -q
-(cd ../core && cargo build --release -q --bin huddle-send)
+echo "Building Huddle Rune (first build takes a few minutes)…"; cargo build --release
+(cd ../core && cargo build --release --bin huddle-send)
 
 APP="dist/Huddle Rune.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
