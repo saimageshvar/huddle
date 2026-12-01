@@ -94,6 +94,14 @@ pub struct Huddle {
     pub prefs: Prefs,
     pub picker_open: bool,
     pub theme_open: bool,
+    /// The discussion thread on screen is scrolled up away from its newest message.
+    pub thread_away: bool,
+    /// `--live` could not take the socket (another app answers there): the message shown with Retry.
+    pub live_blocked: Option<String>,
+    /// The socket file this app bound, removed again on quit.
+    pub socket_owned: Option<std::path::PathBuf>,
+    /// A quit was asked for while calls wait; the window asks before dropping them.
+    pub quit_confirm: bool,
     /// The send-back form (a modal sheet listing every question of the selected call) is open.
     pub back_open: bool,
     pub toast: Option<Toast>,
@@ -124,7 +132,7 @@ pub struct Huddle {
 
 impl Huddle {
     pub fn new(mode: Mode, prefs: Prefs) -> Huddle {
-        Huddle { mode, calls: Vec::new(), sel: None, sent: Vec::new(), prefs, picker_open: false, theme_open: false, back_open: false,
+        Huddle { mode, calls: Vec::new(), sel: None, sent: Vec::new(), prefs, picker_open: false, theme_open: false, thread_away: false, live_blocked: None, socket_owned: None, quit_confirm: false, back_open: false,
                  toast: None, handle: None, socket: huddle_core::socket_path(mode == Mode::Live, "rune").display().to_string(),
                  listen_err: None, scratch: TextEdit::new(""), filter: TextEdit::new(""), clock: 0.0, last_tick: 0.0, icon: false, pending: None, help_open: false, persist: false, open_sent: None, inject_at: None, skip_armed: None, advance_at: None, nudge: None, next_id: 1 }
     }
@@ -462,7 +470,35 @@ impl Huddle {
         }
     }
 
-    pub fn shutdown(&mut self) { self.commit_pending(); self.calls.clear(); }
+    /// Quit: a send in its grace period goes out; calls still waiting are dropped, which closes their hooks'
+    /// connections so each agent falls back to Claude Code's own question dialog at once. The socket file goes too.
+    pub fn shutdown(&mut self) {
+        self.commit_pending();
+        self.calls.clear();
+        if let Some(p) = self.socket_owned.take() { let _ = std::fs::remove_file(p); }
+    }
+
+    /// Whether a quit may go ahead now: with calls waiting it first asks (`quit_confirm` shows the sheet).
+    pub fn quit_gate(&mut self) -> bool {
+        if self.waiting() == 0 || self.quit_confirm { return true; }
+        self.quit_confirm = true;
+        false
+    }
+
+    /// Takes the live socket again after the Swift app let go of it.
+    pub fn retry_listen(&mut self) {
+        let Some(h) = self.handle.clone() else { return };
+        let path = std::path::PathBuf::from(&self.socket);
+        match crate::listen_on(&h, &path) {
+            Ok(()) => {
+                self.live_blocked = None;
+                self.listen_err = None;
+                self.socket_owned = Some(path);
+                self.say("Listening", "Questions land here now", true);
+            }
+            Err(e) => self.live_blocked = Some(crate::blocked_message(&e, &self.socket)),
+        }
+    }
 
     pub fn matches_filter(&self, u: &Ui) -> bool {
         let f = self.filter.text.trim().to_lowercase();
@@ -575,6 +611,7 @@ pub fn on_key(s: &mut Huddle, e: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Command('z') if s.pending.is_some() => { s.undo(tx); return true; }
         Key::Escape => {
             if s.typing() { tx.blur(); return true; }
+            if s.quit_confirm { s.quit_confirm = false; return true; }
             if s.picker_open { s.picker_open = false; return true; }
             if s.theme_open { s.theme_open = false; return true; }
             if s.help_open { s.help_open = false; return true; }
@@ -653,6 +690,8 @@ pub static SCENES: &[(&str, fn(&mut Huddle))] = &[
         s.open_sent = Some(100);
     }),
     ("icon", |s| s.icon = true),
+    ("blocked", |s| { s.calls.clear(); s.sel = None; s.live_blocked = Some(crate::blocked_message(&std::io::Error::from(std::io::ErrorKind::AddrInUse), "~/.huddle/gui.sock")); }),
+    ("quit", |s| { s.quit_confirm = true; }),
     ("crowd", |s| {
         for r in huddle_core::fixtures::demo_requests().into_iter().chain(huddle_core::fixtures::demo_requests()) { s.arrive(r, None); }
         s.filter.replace_text("onboard");

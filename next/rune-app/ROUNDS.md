@@ -513,3 +513,29 @@ is taken. Screenshots: `shots/base/*-{light,dark}.png`, `shots/live-*.png`, `sho
 - Tests: `colours_parse`, `a_minimal_theme_derives_the_rest`, `user_themes_drop_in_and_bad_ones_are_reported`,
   `built_in_themes_meet_aa_contrast`, `the_theme_switches_and_changes_the_look`.
 - Shots: `shots/polish/E-*.png`.
+
+## F: text, scroll, live handover
+
+- Text fields (chat box, Something else, note, reason) are one widget (`rune-kit` TextArea/TextInput over
+  `rune-edit`), so I drove the chat box with real key events and kept the checks as tests:
+  ⌥← and ⇧⌥← (word move/select), ⌘A, ⌘←/→, ⌥⌫, ⌘⌫, ⌘Z / ⌘⇧Z, é + emoji + CJK typing and backspace (one
+  character at a time), ⇧↵ (newline, not a send), double-click (word) and triple-click (line). All were already
+  right; no field code changed. Not driven in headless: the system clipboard (⌘C/⌘X/⌘V), IME composition and
+  dragging a selection by mouse, since they need the OS. The text lives in app state, so a resize or a view
+  rebuild never loses it. The chat and note boxes reveal the caret when focused and grow to 6 lines, then scroll.
+- Scroll: the thread already followed its bottom while streaming (`stick_bottom`) and held still once you
+  scrolled up, but nothing told you there was more below. A "Jump to latest" pill (reads "New replies" while the
+  assistant is answering) now appears when the thread is scrolled away and flies you back. Tables and code in
+  replies already scroll sideways (`scroll_wide`). Test `a_long_thread_follows_its_bottom_until_you_scroll_up`.
+- Live handover:
+  - `--live` with the socket taken no longer exits with a line on stderr (invisible from Finder or `open`): the
+    window shows "Not listening yet", the taken socket and a Retry button, which takes the socket once the other
+    app is gone. Tests: `a_taken_live_socket_is_explained_with_retry_and_retry_takes_it`.
+  - Quit with calls waiting asks first ("Quit anyway" / "Keep open"); hooks are released by closing their
+    connections, so agents fall back to Claude Code's dialog and never hang. Test
+    `quit_asks_when_calls_wait_then_releases_them_and_the_socket` (a real socket client sees a clean close).
+  - The app removes the socket file it bound on quit, and SIGTERM/SIGINT/SIGHUP take the same path. Checked on the
+    real binary with a temp `HUDDLE_HOME`: `--live` listened, SIGTERM exited it in under 3 s and the file was
+    gone; with a stand-in listener holding `gui.sock` it stayed up showing the refusal, SIGTERM exited it and the
+    other listener's file was untouched.
+- Shots: `shots/polish/F-{blocked,quit}.png`.

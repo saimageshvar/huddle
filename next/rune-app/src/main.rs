@@ -9,7 +9,6 @@ mod view;
 
 use huddle_core::{Prefs, ServerEvent, fixtures::demo_requests};
 use rune::{App, AppSpec, MenuItem};
-use look::Look;
 use state::{Huddle, Mode};
 
 fn init() -> Huddle {
@@ -62,6 +61,39 @@ fn menus() -> Vec<MenuItem<Huddle>> {
     ]
 }
 
+/// Starts the socket server; every event is marshalled onto the app's loop.
+pub fn listen_on(h: &rune::AppHandle<Huddle>, path: &std::path::Path) -> std::io::Result<()> {
+    let sh = h.clone();
+    huddle_core::listen(path, move |ev| match ev {
+        ServerEvent::Arrived { id, request, reply } => sh.update(move |s, tx| { tx.animated(); s.arrive(request, Some((id, reply))); s.arrival_signal(tx); }),
+        ServerEvent::Dropped { id } => sh.update(move |s, tx| { tx.animated(); s.dropped(id) }),
+    })
+}
+
+pub fn blocked_message(e: &std::io::Error, path: &str) -> String {
+    if e.kind() == std::io::ErrorKind::AddrInUse {
+        format!("Another Huddle is already answering on {path}, most likely the Swift app. Quit it from its menu (Huddle > Quit), then press Retry.")
+    } else {
+        format!("Could not listen on {path}: {e}")
+    }
+}
+
+static TERM: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+extern "C" fn on_term(_: libc::c_int) { TERM.store(true, std::sync::atomic::Ordering::SeqCst); }
+
+/// SIGTERM, SIGINT and SIGHUP quit through the normal path (so the socket file goes and waiting calls are released)
+/// instead of killing the process with the socket left behind.
+fn watch_signals(h: &rune::AppHandle<Huddle>) {
+    for sig in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP] { unsafe { libc::signal(sig, on_term as *const () as usize); } }
+    let h = h.clone();
+    std::thread::spawn(move || loop {
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        if TERM.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            h.update(|s, tx| { s.shutdown(); tx.quit(); });
+        }
+    });
+}
+
 fn main() {
     let spec = AppSpec::<Huddle> {
         scenes: state::SCENES,
@@ -74,22 +106,24 @@ fn main() {
     };
     // Unsteered motion (idle breathing, streaming growth) paces at 24 Hz; input-driven springs keep full rate.
     let app = menus().into_iter().fold(App::new(spec).ambient_fps(24.0), App::menu_item)
+        .on_quit_request(|s, _| if s.quit_gate() { rune::QuitResponse::Quit } else { rune::QuitResponse::Defer })
+        .on_close_request(|s, _| if s.quit_gate() { rune::CloseResponse::Close } else { rune::CloseResponse::Defer })
         .on_window(|w| mac::remember_window(w)).on_open_url(|s, url, tx| s.open_url(url, tx)).on_quit(|s, _| s.shutdown());
     let h = app.handle();
     if rune::tooling::headless_run().is_none() {
         let live = std::env::args().any(|a| a == "--live");
         let path = huddle_core::socket_path(live, "rune");
-        let sh = h.clone();
-        let res = huddle_core::listen(&path, move |ev| match ev {
-            ServerEvent::Arrived { id, request, reply } => sh.update(move |s, tx| { tx.animated(); s.arrive(request, Some((id, reply))); s.arrival_signal(tx); }),
-            ServerEvent::Dropped { id } => sh.update(move |s, tx| { tx.animated(); s.dropped(id) }),
+        let shown = path.display().to_string();
+        let res = listen_on(&h, &path);
+        if let Err(e) = &res { eprintln!("huddle-rune: {}", blocked_message(e, &shown)); }
+        let (owned, err) = match res { Ok(()) => (Some(path), None), Err(e) => (None, Some(blocked_message(&e, &shown))) };
+        // A taken live socket is explained in the window, with Retry; it is not only a line on stderr.
+        h.update(move |s, _| {
+            s.socket = shown;
+            s.socket_owned = owned;
+            if live { s.live_blocked = err } else { s.listen_err = err }
         });
-        if live && let Err(e) = &res {
-            eprintln!("huddle-rune: {e}. Quit the Swift Huddle app first, or run without --live.");
-            std::process::exit(2);
-        }
-        let (p, e) = (path.display().to_string(), res.err().map(|e| e.to_string()));
-        h.update(move |s, _| { s.socket = p; s.listen_err = e; });
+        watch_signals(&h);
     }
     let hh = h.clone();
     h.update(move |s, _| s.handle = Some(hh));
@@ -99,6 +133,7 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::look::Look;
     use huddle_core::{CallState, server};
     use rune::{Env, Key, KeyEvent, Mods};
     use std::sync::{Mutex, mpsc};
@@ -508,5 +543,140 @@ mod tests {
         rt.pointer_down(x, y); rt.pointer_up(x, y);
         for _ in 0..20 { rt.frame(1.0 / 60.0); }
         assert!(rt.find("theme-menu").is_some() && rt.find("theme-2").is_some(), "the picker lists every theme");
+    }
+
+    fn chat_edit(rt: &rune::Runtime<Huddle>) -> (String, usize, usize) { let e = &rt.state.calls[0].chat[0]; (e.text.clone(), e.anchor, e.focus) }
+
+    #[test]
+    fn chat_box_edits_like_a_text_field() {
+        let mut rt = rt();
+        rt.update(|s, _| s.arrive(demo_requests().remove(0), None));
+        rt.frame(0.0);
+        let none = Mods::default();
+        let (alt, cmd, shift) = (Mods { alt: true, ..none }, Mods { cmd: true, ..none }, Mods { shift: true, ..none });
+        key(&mut rt, Key::Text("/".into()), none);
+        rt.key(KeyEvent { key: Key::Text("hello brave world".into()), mods: none }); rt.frame(1.0 / 60.0);
+        key(&mut rt, Key::Left, alt);
+        assert_eq!(chat_edit(&rt), ("hello brave world".into(), 12, 12), "⌥← moves a word");
+        key(&mut rt, Key::Left, Mods { shift: true, alt: true, ..none });
+        assert_eq!((chat_edit(&rt).1, chat_edit(&rt).2), (12, 6), "⇧⌥← selects a word");
+        key(&mut rt, Key::Command('a'), cmd);
+        assert_eq!((chat_edit(&rt).1, chat_edit(&rt).2), (0, 17), "⌘A selects all");
+        key(&mut rt, Key::Left, cmd); key(&mut rt, Key::Right, cmd);
+        assert_eq!(chat_edit(&rt).2, 17, "⌘← / ⌘→ go to the line ends");
+        key(&mut rt, Key::Backspace, alt);
+        assert_eq!(chat_edit(&rt).0, "hello brave ", "⌥⌫ deletes a word");
+        key(&mut rt, Key::Command('z'), cmd);
+        assert_eq!(chat_edit(&rt).0, "hello brave world", "⌘Z undoes it");
+        key(&mut rt, Key::Command('z'), Mods { cmd: true, ..shift });
+        assert_eq!(chat_edit(&rt).0, "hello brave ", "⌘⇧Z redoes it");
+        key(&mut rt, Key::Backspace, cmd);
+        assert_eq!(chat_edit(&rt).0, "", "⌘⌫ deletes to the line start");
+        rt.key(KeyEvent { key: Key::Text("é 😀 日本".into()), mods: none }); rt.frame(1.0 / 60.0);
+        key(&mut rt, Key::Left, none); key(&mut rt, Key::Backspace, none);
+        assert_eq!(chat_edit(&rt).0, "é 😀 本", "backspace removes one CJK character, never half a glyph");
+        key(&mut rt, Key::Enter, shift);
+        assert!(chat_edit(&rt).0.contains('\n') && rt.state.calls[0].call.threads[0].is_empty(), "⇧↵ is a new line, not a send");
+    }
+
+    #[test]
+    fn a_long_thread_follows_its_bottom_until_you_scroll_up() {
+        unsafe { std::env::set_var("HUDDLE_FAKE_AGENT", "1") };
+        let mut rt = rt();
+        rt.update(|s, _| {
+            s.arrive(demo_requests().remove(0), None);
+            for i in 0..30 {
+                s.calls[0].call.threads[0].push(huddle_core::ChatMsg { mine: i % 2 == 0, text: format!("message number {i} with enough words to wrap onto a second line in the narrow pane"),
+                    time: std::time::SystemTime::now(), live: false, failed: false, tool: None, pick: None });
+            }
+        });
+        for _ in 0..60 { rt.frame(1.0 / 60.0); }
+        assert!(!rt.state.thread_away && rt.find("jump-pill").is_none(), "opens at the bottom");
+        let (x, y) = rt.find("thread-1-0").unwrap();
+        rt.wheel(x + 10.0, y + 100.0, 600.0);
+        for _ in 0..30 { rt.frame(1.0 / 60.0); }
+        assert!(rt.state.thread_away && rt.find("jump-pill").is_some(), "scrolled up: a Jump to latest pill appears");
+        let (px, py) = rt.find("jump-pill").unwrap();
+        rt.pointer_down(px, py); rt.pointer_up(px, py);
+        for _ in 0..90 { rt.frame(1.0 / 60.0); }
+        assert!(!rt.state.thread_away && rt.find("jump-pill").is_none(), "the pill takes you back and goes away");
+    }
+
+    #[test]
+    fn quit_asks_when_calls_wait_then_releases_them_and_the_socket() {
+        let path = std::env::temp_dir().join(format!("hn-quit-{}.sock", std::process::id()));
+        let (tx, rx) = mpsc::channel();
+        let tx = Mutex::new(tx);
+        server::listen(&path, move |e| { tx.lock().unwrap().send(e).unwrap(); }).unwrap();
+        let mut rt = rt();
+        let p = path.clone();
+        let req = demo_requests().remove(2);
+        let client = std::thread::spawn(move || server::ask(&p, &req));
+        let ServerEvent::Arrived { id, request, reply } = rx.recv().unwrap() else { panic!() };
+        rt.update(move |s, _| { s.arrive(request, Some((id, reply))); s.socket_owned = Some(path.clone()); });
+        assert!(rt.state.quit_gate() == false && rt.state.quit_confirm, "a waiting call: the first quit asks");
+        for _ in 0..20 { rt.frame(1.0 / 60.0); }
+        assert!(rt.find("quit-go").is_some() && rt.find("quit-keep").is_some());
+        key(&mut rt, Key::Escape, Mods::default());
+        assert!(!rt.state.quit_confirm, "Esc keeps the app open");
+        assert!(!rt.state.quit_gate() && rt.state.quit_gate(), "asking again, then confirming, lets it quit");
+        let sock = rt.state.socket_owned.clone().unwrap();
+        rt.update(|s, _| s.shutdown());
+        let r = client.join().unwrap().expect("the hook sees a clean close, not a hang");
+        assert!(r.is_none(), "no answer: the agent falls back to Claude Code's own dialog");
+        assert!(!sock.exists(), "the socket file is removed on quit");
+        let mut idle = rt_sized((900.0, 600.0));
+        assert!(idle.state.quit_gate(), "nothing waiting: quits at once");
+        idle.frame(0.0);
+    }
+
+    #[test]
+    fn a_taken_live_socket_is_explained_with_retry_and_retry_takes_it() {
+        let path = std::env::temp_dir().join(format!("hn-live-{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        server::listen(&path, |_| {}).unwrap();
+        let mut rt = rt();
+        let e = std::io::Error::from(std::io::ErrorKind::AddrInUse);
+        let shown = path.display().to_string();
+        let msg = blocked_message(&e, &shown);
+        assert!(msg.contains("Swift") && msg.contains(&shown) && msg.contains("Retry"));
+        rt.update(move |s, _| { s.mode = Mode::Live; s.socket = shown; s.live_blocked = Some(msg); });
+        for _ in 0..20 { rt.frame(1.0 / 60.0); }
+        assert!(rt.find("live-retry").is_some() && rt.find("live-quit").is_some(), "the window says why and offers Retry");
+        // Still taken: Retry keeps the message. A handle comes from building the app by hand.
+        let spec = AppSpec::<Huddle> { on_key: Some(state::on_key), poll: Some(state::poll), ..AppSpec::new("Huddle", (900.0, 600.0), || Huddle::new(Mode::Live, Prefs::default()), view::view) };
+        let app = App::new(spec);
+        let handle = app.handle();
+        let mut rt = app.headless_runtime((900.0, 600.0), Env::new(false, 1.0));
+        let (p2, m2) = (path.display().to_string(), blocked_message(&e, &path.display().to_string()));
+        rt.update(move |s, _| { s.handle = Some(handle); s.socket = p2; s.live_blocked = Some(m2); });
+        rt.update(|s, _| s.retry_listen());
+        assert!(rt.state.live_blocked.is_some() && rt.state.socket_owned.is_none(), "the other app still owns it");
+        // The other app lets go (its socket file goes, as when it quits); Retry now takes it.
+        let _ = std::fs::remove_file(&path);
+        rt.update(|s, _| s.retry_listen());
+        assert!(rt.state.live_blocked.is_none() && rt.state.socket_owned.is_some(), "Retry takes the socket once it is free");
+        assert!(std::os::unix::net::UnixStream::connect(&path).is_ok());
+        rt.update(|s, _| s.shutdown());
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn double_and_triple_click_select_a_word_then_the_line() {
+        let mut rt = rt();
+        rt.update(|s, _| s.arrive(demo_requests().remove(0), None));
+        rt.frame(0.0);
+        key(&mut rt, Key::Text("/".into()), Mods::default());
+        rt.update(|s, _| s.calls[0].chat[0].replace_text("alpha beta gamma"));
+        for _ in 0..10 { rt.frame(1.0 / 60.0); }
+        let (x, y) = rt.find("field-chat-1-0").unwrap();
+        let click = |rt: &mut rune::Runtime<Huddle>| { rt.pointer_down(x + 40.0, y + 14.0); rt.pointer_up(x + 40.0, y + 14.0); rt.frame(1.0 / 120.0); };
+        click(&mut rt); click(&mut rt);
+        let e = &rt.state.calls[0].chat[0];
+        let word = &e.text[e.anchor.min(e.focus)..e.anchor.max(e.focus)];
+        assert!(!word.is_empty() && !word.contains(' ') && "alpha beta gamma".contains(word), "double-click selects one word, got {word:?}");
+        click(&mut rt);
+        let e = &rt.state.calls[0].chat[0];
+        assert_eq!((e.anchor.min(e.focus), e.anchor.max(e.focus)), (0, 16), "triple-click selects the whole line");
     }
 }

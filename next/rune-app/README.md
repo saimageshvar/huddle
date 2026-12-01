@@ -51,7 +51,7 @@ Then, in the window:
 `HUDDLE_HOME` defaults to `~/.huddle`. Model and effort for the assistant persist in
 `$HUDDLE_HOME/next-prefs.json`.
 
-Scenes: `idle`, `one`, `picked`, `multi`, `chat`, `tool`, `note`, `other`, `review`, `back`,
+Scenes: `blocked`, `quit`, `idle`, `one`, `picked`, `multi`, `chat`, `tool`, `note`, `other`, `review`, `back`,
 `cancelled`, `toast`, `undo`, `help`, `ledger`, `arrive`, `icon`.
 
 ## Themes
@@ -99,6 +99,16 @@ the built-ins that way: ink, ink2, ink3 on bg, rail, card and sunk; accent, stat
 
 While neither app runs, the hook falls back to Claude Code's own question dialog.
 
+- **The Swift app still owns the socket.** Huddle Rune does not steal it. It opens with a "Not listening yet"
+  screen that says which socket is taken, and a **Retry** button: quit the Swift app, press Retry, and it starts
+  listening without a relaunch. (The same text goes to stderr.)
+- **Quitting** (`⌘Q`, the Dock, the close button) with questions still waiting asks first. "Quit anyway" drops
+  them: each hook's connection closes at once, so the agent falls back to Claude Code's own dialog and nothing
+  hangs. A send in its undo window goes out first.
+- **SIGTERM, SIGINT, SIGHUP** take the same path as a quit, so the socket file is removed and no hook is left
+  waiting. Only a socket this app bound is removed, never another app's. A `kill -9` still leaves the file; the
+  next start (of either app) replaces a stale one.
+
 ## Keyboard
 
 | Key | Does |
@@ -110,15 +120,16 @@ While neither app runs, the hook falls back to Claude Code's own question dialog
 | `⌘↵` / `⌘⇧↵` | Submit / send back (also from inside text fields) |
 | `⌘1`–`⌘9`, `⌘[` `⌘]` | Jump to a call, previous / next call |
 | `⌘Z` | Undo a send during its 5 s grace |
+| `⌘⇧T` | Next theme |
 | `?` | Keyboard cheat sheet |
-| `Esc` | Leave a text field, then close the open drawer |
+| `Esc` | Close the send-back form or quit sheet; else leave a text field, then close the open drawer |
 
 Bare keys are dead while a text field has focus. The **Call** and **View** menus list the same
 actions with their shortcuts.
 
 ## Tests
 
-`cargo test`: 12 tests, plus one ignored that drives the real `claude -p`.
+`cargo test`: 26 tests, plus one ignored that drives the real `claude -p`. `cd ../core && cargo test` covers the shared logic.
 
 
 `cargo test` drives the real view headlessly: a request over a real Unix socket is answered by

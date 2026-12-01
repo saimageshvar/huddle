@@ -53,6 +53,7 @@ pub fn view(s: &Huddle, cx: &mut Cx<Huddle>) -> El {
             if nav && !s.typing() && !s.back_open && !e.mods.cmd { crate::state::on_key(s, e, tx) } else { false }
         }).child(titlebar(s, &l, inset)).child(body);
     if s.theme_open { layer.push(theme_menu(s, &l)); }
+    if s.quit_confirm { root = root.child(quit_sheet(s, &l)); }
     if s.back_open && let Some(u) = s.cur() { root = root.child(back_form(u, &l, &k, win_h)); }
     if let Some(t) = &s.toast { root = root.child(toast(s, t, &l)); }
     if s.help_open { root = root.child(help(&l)); }
@@ -664,7 +665,21 @@ fn chat(s: &Huddle, u: &Ui, l: &Look, k: &Kit, layer: &mut Vec<El>, width: f32) 
     for (i, m) in th.iter().enumerate() {
         msgs = msgs.child(bubble(id, qi, i, m, u, l, k));
     }
-    let thread = col().key(format!("thread-{id}-{qi}")).w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: true }).scroll_edge_fade(16.0).child(msgs);
+    let tkey = format!("thread-{id}-{qi}");
+    // The thread follows its bottom while you are there; scroll up to read and it holds still, offering a way back.
+    let scroller = col().key(tkey.clone()).w_full().h_full().min_h(0.0).scroll(ScrollSpec { stick_bottom: true }).scroll_edge_fade(16.0)
+        .on_at_bottom(|s: &mut Huddle, at| s.thread_away = !at).child(msgs);
+    let mut thread = col().key(format!("thread-box-{id}-{qi}")).w_full().grow(1.0).min_h(0.0).child(scroller);
+    if s.thread_away && !th.is_empty() {
+        let k2 = tkey.clone();
+        thread = thread.child(row().key("jump-latest").absolute(0.0, 0.0).pin(Some(0.0), None, Some(0.0), Some(10.0)).justify_center()
+            .transition(Transition::offset(0.0, 8.0).combined(Transition::opacity())).motion(look::POP)
+            .child(row().key("jump-pill").h(30.0).px(12.0).gap(6.0).center_y().radius(15.0).fill(l.ink).cursor(Cursor::Pointer)
+                .role("button").label("Jump to latest").press_scale(0.95).shadow(4.0, 14.0, l.shadow)
+                .on_press_tx(move |_: &mut Huddle, tx: &mut Tx| tx.scroll_to_bottom(k2.clone()))
+                .child(icon(&look::CHEVRON, 12.0).color(l.card).rotate(std::f32::consts::FRAC_PI_2))
+                .child(ink(if busy_now { "New replies" } else { "Jump to latest" }, look::ui(12.0, 600.0), l.card))));
+    }
 
     let send: El = if busy_now {
         row().key("stop").size(30.0, 30.0).radius(9.0).center().fill(l.ink).cursor(Cursor::Pointer).role("button").label("Stop")
@@ -677,7 +692,7 @@ fn chat(s: &Huddle, u: &Ui, l: &Look, k: &Kit, layer: &mut Vec<El>, width: f32) 
             .on_press_tx(move |s: &mut Huddle, tx: &mut Tx| s.send_chat(id, qi, tx))
             .child(icon(&look::SEND, 15.0).color(if empty { l.ink3 } else { l.on_accent }))
     };
-    let input = TextArea::new(&u.chat[qi]).label("Message to the assistant").placeholder(format!("Ask about {}…", u.call.header(qi))).width(None).auto_grow(1, 6).plain()
+    let input = TextArea::new(&u.chat[qi]).label("Message to the assistant").placeholder(format!("Ask about {}…", u.call.header(qi))).width(None).auto_grow(1, 6).reveal_caret_on_focus(true).plain()
         .trailing(send)
         .on_edit(move |s: &mut Huddle| s.field(id, Field::Chat, qi))
         .on_submit(move |s: &mut Huddle, tx: &mut Tx| s.send_chat(id, qi, tx))
@@ -884,6 +899,17 @@ fn idle(s: &Huddle, l: &Look) -> El {
                          .child(icon(&look::COPY, 12.0).color(l.ink3))
                  }
                  else { row().px(8.0).py(3.0).radius(6.0).child(ink(home_tilde(&s.socket), look::mono(11.0), l.ink3)) };
+    if let Some(msg) = &s.live_blocked {
+        // --live could not take the socket: say so in the window, with a way to try again once the other app is gone.
+        let c = col().key("idle").w_full().max_w(480.0).gap(14.0).items_center()
+            .child(row().size(56.0, 56.0).radius(28.0).center().fill(l.red.alpha(0.10)).mb(4.0).child(icon(&look::CLOSE, 24.0).color(l.red)))
+            .child(ink("Not listening yet", look::ui(22.0, 600.0).tracking(-0.3), l.ink))
+            .child(ink(msg.clone(), BODY, l.ink2).wrap())
+            .child(row().gap(8.0).mt(6.0)
+                .child(button("live-retry".into(), "Retry", Some(&look::RETRY), Kind::Primary, l).on_press(|s: &mut Huddle| s.retry_listen()))
+                .child(button("live-quit".into(), "Quit", None, Kind::Quiet, l).on_press_tx(|_: &mut Huddle, tx: &mut Tx| tx.quit())));
+        return col().key("idle-wrap").w_full().grow(1.0).center().px(24.0).child(c);
+    }
     let mut c = col().key("idle").w_full().max_w(520.0).gap(14.0).items_center()
         .child(mark.mb(8.0))
         .child(ink("Listening", look::ui(22.0, 600.0).tracking(-0.3), l.ink))
@@ -1034,6 +1060,23 @@ fn back_form(u: &Ui, l: &Look, k: &Kit, win_h: f32) -> El {
     el().key("back-scrim").absolute(0.0, 0.0).w_full().h_full().center().fill(l.ink.alpha(if l.dark { 0.45 } else { 0.28 }))
         .transition(Transition::opacity()).motion(look::GLIDE)
         .modal_tx(true, |s: &mut Huddle, tx: &mut Tx| { s.back_open = false; tx.blur(); })
+        .child(card)
+}
+
+/// Asked before a quit that would drop waiting calls: the agents fall back to Claude Code's own dialog.
+fn quit_sheet(s: &Huddle, l: &Look) -> El {
+    let n = s.waiting();
+    let card = col().key("quit-card").w(420.0).padding(24.0).gap(14.0).radius(20.0).fill(l.card).border(1.0, l.line).shadow(18.0, 48.0, l.shadow)
+        .transition(Transition::scale(0.94).combined(Transition::opacity())).motion(look::POP)
+        .role("alertdialog").label("Quit Huddle?")
+        .child(ink(format!("{n} question{} still waiting", if n == 1 { " is" } else { "s are" }), look::ui(17.0, 640.0), l.ink))
+        .child(ink("If you quit now, each agent falls back to Claude Code's own question dialog, so nothing is lost, but your picks here are.", BODY, l.ink2).wrap())
+        .child(row().w_full().gap(8.0).justify_end().mt(6.0)
+            .child(button("quit-keep".into(), "Keep open", None, Kind::Quiet, l).on_press(|s: &mut Huddle| s.quit_confirm = false))
+            .child(button("quit-go".into(), "Quit anyway", None, Kind::Primary, l).on_press_tx(|_: &mut Huddle, tx: &mut Tx| tx.quit())));
+    el().key("quit-scrim").absolute(0.0, 0.0).w_full().h_full().center().fill(l.ink.alpha(if l.dark { 0.45 } else { 0.28 }))
+        .transition(Transition::opacity()).motion(look::GLIDE)
+        .modal(true, |s: &mut Huddle| s.quit_confirm = false)
         .child(card)
 }
 
