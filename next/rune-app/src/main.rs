@@ -32,7 +32,7 @@ fn menus() -> Vec<MenuItem<Huddle>> {
     };
     vec![
         item("Submit", Some("cmd+enter"), "Call", |s, tx| s.finish(false, tx)),
-        item("Send Back…", Some("cmd+shift+enter"), "Call", |s, tx| s.finish(true, tx)),
+        item("Send Back…", Some("cmd+shift+enter"), "Call", |s, _| s.open_back(None)),
         item("Undo Send", Some("cmd+z"), "Call", |s, tx| s.undo(tx)),
         MenuItem::separator().menu("Call"),
         item("Previous Call", Some("cmd+bracketleft"), "Call", |s, _| s.step_call(-1)),
@@ -173,20 +173,46 @@ mod tests {
     }
 
     #[test]
-    fn send_back_needs_a_reason() {
+    fn send_back_is_a_form_that_needs_a_reason() {
         let mut rt = rt();
         let req = demo_requests().remove(2);
         rt.update(move |s, _| s.arrive(req, None));
         rt.frame(0.0);
         key(&mut rt, Key::Enter, Mods { cmd: true, shift: true, ..Mods::default() });
-        assert_eq!(rt.state.calls.len(), 1, "first ⌘⇧↵ opens the reason drawer");
-        assert!(rt.state.calls[0].call.q[0].flagged);
-        rt.key(KeyEvent { key: Key::Text("wrong table".into()), mods: Mods::default() }); rt.frame(1.0 / 60.0);
-        // With a reason written the bar offers only Send back, so plain ⌘↵ sends it back (it would only arm a skip otherwise).
+        for _ in 0..20 { rt.frame(1.0 / 60.0); }
+        assert!(rt.state.back_open && rt.find("back-card").is_some(), "⌘⇧↵ opens the form");
+        assert!(rt.state.typing(), "the caret is in the reason of the question on screen");
         key(&mut rt, Key::Enter, Mods { cmd: true, ..Mods::default() });
+        assert!(rt.state.pending.is_none() && rt.state.back_open, "no reason yet: ⌘↵ in the form only explains");
+        rt.key(KeyEvent { key: Key::Text("wrong table".into()), mods: Mods::default() }); rt.frame(1.0 / 60.0);
+        assert!(rt.state.calls[0].call.q[0].flagged, "a written reason flags the question");
+        key(&mut rt, Key::Enter, Mods { cmd: true, ..Mods::default() });
+        assert!(!rt.state.back_open && rt.state.pending.as_ref().is_some_and(|p| p.back), "⌘↵ in the form sends it back");
         wait_grace(&mut rt);
-        let u = &rt.state.calls.first();
-        assert!(rt.state.calls.is_empty(), "second one sends it back: reason={:?} edit={:?} focused={:?}", u.map(|u| u.call.q[0].reason.clone()), u.map(|u| u.reason[0].text.clone()), u.map(|u| u.reason[0].focused));
+        assert!(rt.state.calls.is_empty());
+    }
+
+    #[test]
+    fn the_send_back_form_traps_esc_and_sends_a_mix() {
+        let mut rt = rt();
+        let req = demo_requests().remove(0);
+        rt.update(move |s, _| s.arrive(req, None));
+        rt.frame(0.0);
+        key(&mut rt, Key::Text("1".into()), Mods::default());
+        let (x, y) = rt.find("send-back").unwrap();
+        rt.pointer_down(x, y); rt.pointer_up(x, y);
+        for _ in 0..20 { rt.frame(1.0 / 60.0); }
+        assert!(rt.state.back_open, "the Send back button opens the form");
+        for q in 0..2 { assert!(rt.find(&format!("field-reason-1-{q}")).is_some(), "every question has a reason box"); }
+        key(&mut rt, Key::Escape, Mods::default());
+        assert!(!rt.state.back_open && rt.state.calls.len() == 1, "Esc closes it from inside a field");
+        rt.update(|s, _| s.open_back(Some(1)));
+        rt.frame(0.0);
+        rt.key(KeyEvent { key: Key::Text("ask for the real constraint".into()), mods: Mods::default() }); rt.frame(1.0 / 60.0);
+        key(&mut rt, Key::Text("2".into()), Mods::default());
+        assert!(rt.state.calls[0].call.q[0].picked.len() == 1 && rt.state.calls[0].reason[1].text.ends_with('2'), "bare keys stay in the field");
+        let r = rt.state.calls[0].call.send_back_response().unwrap().reason.unwrap();
+        assert!(r.contains("ask for the real constraint") && r.contains("keep when you ask again"), "Q1 kept, Q2 sent back: {r}");
     }
 
     #[test]
@@ -260,8 +286,8 @@ mod tests {
         let req = demo_requests().remove(2);
         rt.update(move |s, _| s.arrive(req, None));
         rt.frame(0.0);
-        key(&mut rt, Key::Enter, Mods { cmd: true, shift: true, ..Mods::default() });
-        assert!(rt.state.typing(), "the reason field has focus");
+        key(&mut rt, Key::Text("n".into()), Mods::default());
+        assert!(rt.state.typing(), "the note field has focus");
         rt.update(|s, _| s.calls[0].drawer = state::Drawer::None);
         key(&mut rt, Key::Text("2".into()), Mods::default());
         assert!(rt.state.calls[0].call.q[0].picked.contains(&1), "2 picks once the drawer is gone");
@@ -287,8 +313,7 @@ mod tests {
         key(&mut rt, Key::Enter, Mods { cmd: true, shift: true, ..Mods::default() });
         rt.key(KeyEvent { key: Key::Text("ask which IdPs".into()), mods: Mods::default() }); rt.frame(1.0 / 60.0);
         key(&mut rt, Key::Escape, Mods::default());
-        key(&mut rt, Key::Escape, Mods::default());
-        assert!(rt.state.calls[0].drawer == state::Drawer::None && !rt.state.typing());
+        assert!(!rt.state.back_open && !rt.state.typing());
         key(&mut rt, Key::Enter, Mods { cmd: true, ..Mods::default() });
         assert!(rt.state.pending.as_ref().is_some_and(|p| p.back), "⌘↵ sends it back rather than dropping the reason");
     }

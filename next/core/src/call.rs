@@ -417,6 +417,25 @@ mod tests {
     }
 
     #[test]
+    fn mixed_send_back_keeps_answers_and_returns_reasons() {
+        let mut c = Call::new(1, demo_requests().remove(1), None);
+        assert!(c.request.questions.len() >= 3);
+        c.select(0, 0);
+        c.q[1].flagged = true;
+        c.q[1].reason = "ask about the real constraint".into();
+        let r = c.send_back_response().unwrap();
+        assert_eq!(r.kind, "reframe");
+        assert!(r.answers.is_none() && r.annotations.is_none());
+        let text = r.reason.unwrap();
+        let (q0, q1, q2) = (&c.request.questions[0].question, &c.request.questions[1].question, &c.request.questions[2].question);
+        assert!(text.contains(&format!("Question: {q1}\nWhat is wrong with it: ask about the real constraint")));
+        assert!(text.contains(&format!("- {q0} → {}", c.answer_text(0))), "the answered one is kept");
+        assert!(!text.contains(q2.as_str()), "an untouched question is left out");
+        assert!(c.send_back());
+        assert_eq!(c.state, CallState::SentBack);
+    }
+
+    #[test]
     fn streaming_hides_partial_pick() {
         let mut m = ChatMsg::new(false, "answer\nPIC".into(), true);
         assert_eq!(m.shown(), "answer");

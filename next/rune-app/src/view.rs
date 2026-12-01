@@ -16,6 +16,7 @@ pub fn view(s: &Huddle, cx: &mut Cx<Huddle>) -> El {
     let l = Look::new(cx.system_dark());
     let k = l.kit();
     let inset = cx.titlebar_inset();
+    let win_h = cx.window_layout_with("root", |r| r[3]).unwrap_or(700.0);
     cx.focus_ring(2.0, 2.0, l.accent.alpha(0.7));
     let mut layer = Vec::new();
     let body = match s.cur() {
@@ -49,8 +50,9 @@ pub fn view(s: &Huddle, cx: &mut Cx<Huddle>) -> El {
             // Space too: it picks the focused option even when a clicked button still holds focus.
             let nav = matches!(&e.key, rune::Key::Tab | rune::Key::Left | rune::Key::Right | rune::Key::Up | rune::Key::Down)
                 || matches!(&e.key, rune::Key::Text(t) if t == " " || (t.len() == 1 && t.chars().all(|c| c.is_ascii_digit())));
-            if nav && !s.typing() && !e.mods.cmd { crate::state::on_key(s, e, tx) } else { false }
+            if nav && !s.typing() && !s.back_open && !e.mods.cmd { crate::state::on_key(s, e, tx) } else { false }
         }).child(titlebar(s, &l, inset)).child(body);
+    if s.back_open && let Some(u) = s.cur() { root = root.child(back_form(u, &l, &k, win_h)); }
     if let Some(t) = &s.toast { root = root.child(toast(s, t, &l)); }
     if s.help_open { root = root.child(help(&l)); }
     rune_kit::root(root, layer)
@@ -553,7 +555,7 @@ fn drawer(u: &Ui, qi: usize, l: &Look, k: &Kit) -> El {
                 .child(keycap("n", l))
                 .child(el().w(10.0))
                 .child(chip(format!("back-open-{id}"), &format!("Send Q{} back", qi + 1), &look::UNDO, l)
-                    .on_press_tx(move |s: &mut Huddle, tx: &mut Tx| { if let Some(u) = s.ui_mut(id) { u.drawer = Drawer::Back; u.call.q[qi].flagged = true; u.reason[qi].focused = true; } tx.scroll_into_view("drawer-back"); }))
+                    .on_press(move |s: &mut Huddle| s.open_back(Some(qi))))
         }
         Drawer::Note => {
             let can = u.call.can_draft(qi);
@@ -574,22 +576,6 @@ fn drawer(u: &Ui, qi: usize, l: &Look, k: &Kit) -> El {
                     .on_edit(move |s: &mut Huddle| s.field(id, Field::Note, qi))
                     .on_change(move |s: &mut Huddle, _: &mut Tx| s.synced(id, Field::Note, qi)).on_key(cmd_enter)
                     .build(k).key(format!("field-note-{id}-{qi}")))
-                .child(actions)
-        }
-        Drawer::Back => {
-            let can = u.call.can_draft(qi);
-            let flagged: Vec<usize> = (0..u.n()).filter(|&i| u.call.q[i].flagged).collect();
-            let mut actions = row().gap(6.0).center_y()
-                .child(ink(format!("{} question{} will go back to the agent to be asked again.", flagged.len(), if flagged.len() == 1 { "" } else { "s" }), SMALL, l.ink3).grow(1.0).shrink().wrap());
-            if st.drafting { actions = actions.child(busy(l, "Drafting")); }
-            else if can { actions = actions.child(chip(format!("draft-reason-{id}"), "Draft from discussion", &look::SPARK, l).on_press(move |s: &mut Huddle| s.draft_reason(id, qi))); }
-            actions = actions.child(chip(format!("unflag-{id}"), if st.flagged { "Don't send it back" } else { "Send it back" }, &look::CLOSE, l)
-                .on_press(move |s: &mut Huddle| if let Some(u) = s.ui_mut(id) { u.call.q[qi].flagged = !u.call.q[qi].flagged; if !u.call.q.iter().any(|q| q.flagged) { u.drawer = Drawer::None; } }));
-            panel("drawer-back", "What is wrong with this question?", &look::UNDO, l.amber, l, id)
-                .child(TextArea::new(&u.reason[qi]).label(format!("Why send {} back", u.call.header(qi))).placeholder("Say what the agent got wrong or should ask instead").width(None).auto_grow(2, 6).reveal_caret_on_focus(true)
-                    .on_edit(move |s: &mut Huddle| s.field(id, Field::Reason, qi))
-                    .on_change(move |s: &mut Huddle, tx: &mut Tx| { s.synced(id, Field::Reason, qi); tx.scroll_into_view("drawer-back"); }).on_key(cmd_enter)
-                    .build(k).key(format!("field-reason-{id}-{qi}")))
                 .child(actions)
         }
     }
@@ -646,7 +632,7 @@ fn bottom_bar(u: &Ui, l: &Look, cramped: bool) -> El {
         let back_first = back_ready;
         let back = button("send-back".into(), if cramped && !back_first { "" } else if back_ready { "Send back" } else { "Send back…" }, Some(&look::UNDO),
                           if back_first { Kind::Primary } else if back_ready { Kind::Quiet } else { Kind::Ghost }, l)
-            .label("Send back").on_press_tx(|s: &mut Huddle, tx: &mut Tx| s.finish(true, tx))
+            .label("Send back").on_press_tx(move |s: &mut Huddle, tx: &mut Tx| s.finish(!back_first, tx))
             .child(if back_first { ink("⌘↵", look::ui(11.5, 600.0), l.on_accent.alpha(0.7)) } else { el() });
         let submit = button("submit".into(), if a == 0 && n > 1 { "Skip all" } else if a == 0 { "Skip" } else { "Submit" }, if a == 0 { None } else { Some(&look::SEND) }, if a == 0 { Kind::Quiet } else { Kind::Primary }, l)
             .on_press_tx(|s: &mut Huddle, tx: &mut Tx| s.finish(false, tx))
@@ -965,6 +951,65 @@ fn toast(s: &Huddle, t: &crate::state::Toast, l: &Look) -> El {
         .transition(Transition::offset(0.0, 12.0).combined(Transition::opacity()))
         .transition_motion(rune::Curve::tween(0.28, rune::Easing::EASE_IN), rune::Curve::tween(0.1, rune::Easing::EASE_OUT))
         .child(pill)
+}
+
+/// The send-back form: one modal sheet for the whole call. Every question shows its header and your answer
+/// (if any) with a reason box; the ones with a reason go back to the agent, the answered rest are kept.
+fn back_form(u: &Ui, l: &Look, k: &Kit, win_h: f32) -> El {
+    let id = u.id;
+    let n = u.n();
+    let back: usize = (0..n).filter(|&i| !u.reason[i].text.trim().is_empty()).count();
+    let kept = (0..n).filter(|&i| u.reason[i].text.trim().is_empty() && u.call.answered(i)).count();
+    let mut list = col().key("back-list").w_full().gap(10.0);
+    for i in 0..n {
+        let ans = look::bare(&u.call.answer_text(i));
+        let has = !u.reason[i].text.trim().is_empty();
+        let can = u.call.can_draft(i);
+        let drafting = u.call.q[i].drafting;
+        let mut head = row().w_full().gap(8.0).center_y()
+            .child(row().h(18.0).px(6.0).radius(9.0).center().fill(l.ink.alpha(0.06)).child(ink(format!("Q{}", i + 1), look::nums(10.5, 650.0), l.ink3)))
+            .child(ink(u.call.header(i), look::ui(13.0, 620.0), l.ink).grow(1.0).shrink().truncate());
+        head = head.child(if ans.is_empty() { ink("No answer yet", SMALL, l.ink3) } else {
+            row().gap(5.0).center_y().shrink().child(icon(&look::CHECK, 11.0).color(l.green)).child(ink(ans.clone(), SMALL, l.ink2).max_w(220.0).truncate()) });
+        let mut hint = row().gap(6.0).center_y()
+            .child(ink(if has { "Goes back to the agent to be asked again." } else if ans.is_empty() { "Left unanswered: it is skipped unless you write a reason." } else { "Your answer is kept." }, SMALL, if has { l.amber } else { l.ink3 }).grow(1.0).shrink().wrap());
+        if drafting { hint = hint.child(busy(l, "Drafting")); }
+        else if can { hint = hint.child(chip(format!("draft-reason-{id}-{i}"), "Draft from discussion", &look::SPARK, l).on_press(move |s: &mut Huddle| s.draft_reason(id, i))); }
+        list = list.child(col().key(format!("back-q-{i}")).w_full().gap(8.0).padding(12.0).radius(12.0).fill(l.sunk).border(1.0, if has { l.amber.alpha(0.55) } else { l.line_soft })
+            .child(head)
+            .child(ink(u.call.request.questions[i].question.clone(), BODY, l.ink2).wrap().max_lines(2))
+            .child(TextArea::new(&u.reason[i]).label(format!("Why send {} back", u.call.header(i))).placeholder("What is wrong with this question, or what should the agent ask instead?")
+                .width(None).auto_grow(2, 5).reveal_caret_on_focus(true)
+                .on_edit(move |s: &mut Huddle| s.field(id, Field::Reason, i))
+                .on_change(move |s: &mut Huddle, _: &mut Tx| s.synced(id, Field::Reason, i)).on_key(cmd_enter)
+                .build(k).key(format!("field-reason-{id}-{i}")))
+            .child(hint));
+    }
+    let status = if back == 0 { "Write a reason for at least one question".to_string() } else {
+        format!("{back} question{} go{} back{}", if back == 1 { "" } else { "s" }, if back == 1 { "es" } else { "" }, if kept > 0 { format!(" · {kept} answer{} kept", if kept == 1 { "" } else { "s" }) } else { String::new() }) };
+    let send = button("back-send".into(), "Send back", Some(&look::UNDO), if back == 0 { Kind::Quiet } else { Kind::Primary }, l)
+        .on_press_tx(|s: &mut Huddle, tx: &mut Tx| s.finish(true, tx))
+        .child(ink("⌘↵", look::ui(11.5, 600.0), if back == 0 { l.ink3 } else { l.on_accent.alpha(0.7) }));
+    let card = col().key("back-card").w_full().max_w(600.0).mx(24.0).my(24.0).radius(20.0).fill(l.card).border(1.0, l.line)
+        .shadow(18.0, 48.0, l.shadow).clip_rounded(20.0)
+        .transition(Transition::scale(0.95).combined(Transition::opacity())).motion(look::POP)
+        .role("dialog").label("Send back to the agent")
+        .child(col().w_full().px(22.0).pt(20.0).pb(12.0).gap(4.0)
+            .child(row().w_full().center_y()
+                .child(ink("Send back to the agent", look::ui(17.0, 640.0), l.ink).grow(1.0))
+                .child(row().key("back-close").size(26.0, 26.0).radius(7.0).center().cursor(Cursor::Pointer).role("button").label("Close")
+                    .hover(l.ink.alpha(0.06)).on_press(|s: &mut Huddle| s.back_open = false).child(icon(&look::CLOSE, 13.0).color(l.ink3))))
+            .child(ink("Write a reason under each question the agent should ask again. Questions you have answered and left alone are kept.", BODY, l.ink2).wrap()))
+        .child(col().key("back-scroll").w_full().max_h((win_h - 250.0).clamp(160.0, 560.0)).px(22.0).pb(14.0).scroll(ScrollSpec::default()).scroll_edge_fade(14.0).child(list))
+        .child(row().w_full().px(22.0).py(14.0).gap(10.0).center_y().border_sides([1.0, 0.0, 0.0, 0.0], l.line_soft)
+            .child(ink(status, look::ui(12.5, 560.0), if back == 0 { l.ink3 } else { l.ink }).grow(1.0).shrink().wrap())
+            .child(button("back-cancel".into(), "Cancel", None, Kind::Ghost, l).on_press(|s: &mut Huddle| s.back_open = false)
+                .child(ink("Esc", look::ui(11.5, 600.0), l.ink3)))
+            .child(send));
+    el().key("back-scrim").absolute(0.0, 0.0).w_full().h_full().center().fill(l.ink.alpha(if l.dark { 0.45 } else { 0.28 }))
+        .transition(Transition::opacity()).motion(look::GLIDE)
+        .modal_tx(true, |s: &mut Huddle, tx: &mut Tx| { s.back_open = false; tx.blur(); })
+        .child(card)
 }
 
 /// The keyboard cheat sheet: frosted glass over the sheet, `?` to open, Esc to close.

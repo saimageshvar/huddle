@@ -10,7 +10,7 @@ use std::time::{Duration, SystemTime};
 pub enum Mode { Demo, Live }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Drawer { None, Note, Back }
+pub enum Drawer { None, Note }
 
 pub struct Ui {
     pub id: u64,
@@ -55,8 +55,6 @@ impl Ui {
     pub fn any_preview(&self, qi: usize) -> bool {
         self.call.request.questions[qi].options.iter().any(|o| o.preview.as_deref().is_some_and(|p| !p.trim().is_empty()))
     }
-    /// Any question of this call has previews: keep the pane for all of them so the layout holds still.
-    pub fn call_has_preview(&self) -> bool { (0..self.n()).any(|i| self.any_preview(i)) }
     pub fn suggested(&self, qi: usize) -> Option<&Pick> {
         self.call.threads.iter().flatten().rev().filter_map(|m| m.pick.as_ref()).find(|p| p.q == qi)
     }
@@ -95,6 +93,8 @@ pub struct Huddle {
     pub sent: Vec<Sent>,
     pub prefs: Prefs,
     pub picker_open: bool,
+    /// The send-back form (a modal sheet listing every question of the selected call) is open.
+    pub back_open: bool,
     pub toast: Option<Toast>,
     pub handle: Option<AppHandle<Huddle>>,
     pub socket: String,
@@ -123,7 +123,7 @@ pub struct Huddle {
 
 impl Huddle {
     pub fn new(mode: Mode, prefs: Prefs) -> Huddle {
-        Huddle { mode, calls: Vec::new(), sel: None, sent: Vec::new(), prefs, picker_open: false,
+        Huddle { mode, calls: Vec::new(), sel: None, sent: Vec::new(), prefs, picker_open: false, back_open: false,
                  toast: None, handle: None, socket: huddle_core::socket_path(mode == Mode::Live, "rune").display().to_string(),
                  listen_err: None, scratch: TextEdit::new(""), filter: TextEdit::new(""), clock: 0.0, last_tick: 0.0, icon: false, pending: None, help_open: false, persist: false, open_sent: None, inject_at: None, skip_armed: None, advance_at: None, nudge: None, next_id: 1 }
     }
@@ -171,7 +171,7 @@ impl Huddle {
                 let oi = u.call.other_index(qi);
                 if !u.other[qi].text.trim().is_empty() && !u.call.q[qi].picked.contains(&oi) { u.call.select(qi, oi); }
             }
-            Field::Reason => u.call.q[qi].reason = u.reason[qi].text.clone(),
+            Field::Reason => { u.call.q[qi].reason = u.reason[qi].text.clone(); u.call.q[qi].flagged = !u.call.q[qi].reason.trim().is_empty(); }
             Field::Chat => {}
         }
     }
@@ -214,7 +214,7 @@ impl Huddle {
         let notice = u.call.handle(req, ev);
         for qi in 0..u.n() {
             if u.note[qi].text != u.call.q[qi].note { u.note[qi].replace_text(u.call.q[qi].note.clone()); if !u.call.q[qi].note.is_empty() { u.drawer = Drawer::Note; } }
-            if u.reason[qi].text != u.call.q[qi].reason { u.reason[qi].replace_text(u.call.q[qi].reason.clone()); }
+            if u.reason[qi].text != u.call.q[qi].reason { u.reason[qi].replace_text(u.call.q[qi].reason.clone()); u.call.q[qi].flagged = !u.call.q[qi].reason.trim().is_empty(); }
         }
         match notice {
             Some(Notice::Unread { q }) => {
@@ -275,20 +275,38 @@ impl Huddle {
 
     /// Submit or send back the selected call; the call's card flies into the toast.
     pub fn finish(&mut self, back: bool, tx: &mut Tx) {
+        let Some(u) = self.cur() else { return };
+        if !u.call.live() { return; }
+        // The form is the one place a send-back is composed: ⌘↵ in it sends, whatever shift says.
+        if self.back_open {
+            if u.call.send_back_response().is_none() {
+                self.toast = Some(Toast { id: 0, text: "Write a reason first".into(), detail: "Say what is wrong with at least one question, or press Esc".into(), good: false, until: self.clock + 3.0, undo: false });
+                return;
+            }
+            self.back_open = false;
+            let back = true;
+            return self.send_now(back, tx);
+        }
+        if back { self.open_back(None); return; }
+        // A question that already carries a written reason makes a plain ⌘↵ mean Send back too;
+        // a plain Submit would drop that reason.
+        let back = u.call.send_back_response().is_some();
+        self.send_now(back, tx)
+    }
+
+    /// Opens the send-back form, with the caret in the reason of `qi` (the question on screen by default).
+    pub fn open_back(&mut self, qi: Option<usize>) {
+        let Some(u) = self.cur_mut().filter(|u| u.call.live()) else { return };
+        let qi = qi.unwrap_or(u.qi).min(u.n() - 1);
+        for e in u.reason.iter_mut() { e.focused = false; }
+        u.reason[qi].focused = true;
+        self.back_open = true;
+    }
+
+    fn send_now(&mut self, back: bool, tx: &mut Tx) {
         let (armed, clock) = (self.skip_armed, self.clock);
         let Some(u) = self.cur_mut() else { return };
         if !u.call.live() { return; }
-        // Once a question carries a written send-back reason the bar offers only Send back, so ⌘↵ means it too;
-        // a plain Submit would drop that reason.
-        let back = back || u.call.send_back_response().is_some();
-        if back && u.call.send_back_response().is_none() {
-            u.drawer = Drawer::Back;
-            let qi = u.qi;
-            u.call.q[qi].flagged = true;
-            u.reason[qi].focused = true;
-            tx.scroll_into_view("drawer-back");
-            return;
-        }
         // Nothing picked: the first Submit explains; a second one within 3 s means "skip them all".
         let untouched = u.call.answered_count() == 0;
         if !back && untouched && !armed.is_some_and(|t| clock < t) {
@@ -406,6 +424,7 @@ impl Huddle {
     /// A call you arrive at listens for keys: no field of it starts out focused.
     fn rest_fields(&mut self) {
         self.filter.focused = false;
+        self.back_open = false;
         if let Some(u) = self.cur_mut() {
             for e in u.note.iter_mut().chain(u.other.iter_mut()).chain(u.chat.iter_mut()).chain(u.reason.iter_mut()) { e.focused = false; }
         }
@@ -454,7 +473,7 @@ impl Huddle {
         // Only a field on screen counts: a drawer or panel closed under a focused field must not leave the keys dead.
         let on = |v: &Vec<TextEdit>, shown: bool| shown && v.iter().any(|e| e.focused);
         self.filter.focused || self.calls.iter().filter(|u| Some(u.id) == self.sel).any(|u|
-            on(&u.other, true) || on(&u.chat, true) || on(&u.note, u.drawer == Drawer::Note) || on(&u.reason, u.drawer == Drawer::Back))
+            on(&u.other, true) || on(&u.chat, true) || on(&u.note, u.drawer == Drawer::Note) || on(&u.reason, self.back_open))
     }
 }
 
@@ -515,6 +534,15 @@ impl Huddle {
 
 pub fn on_key(s: &mut Huddle, e: &KeyEvent, tx: &mut Tx) -> bool {
     let m = e.mods;
+    // The send-back form owns the keyboard: ⌘↵ sends, Esc closes, everything else is for its fields.
+    if s.back_open {
+        return match &e.key {
+            Key::Enter if m.cmd => { s.finish(true, tx); true }
+            Key::Escape => { s.back_open = false; tx.blur(); true }
+            Key::Command('z') if s.pending.is_some() => { s.undo(tx); true }
+            _ => false,
+        };
+    }
     match &e.key {
         Key::Enter if m.cmd => { s.finish(m.shift, tx); return true; }
         Key::Command(c) if c.is_ascii_digit() => {
@@ -680,10 +708,11 @@ pub static SCENES: &[(&str, fn(&mut Huddle))] = &[
     ("back", |s| {
         s.calls.truncate(1);
         let u = &mut s.calls[0];
-        u.drawer = Drawer::Back;
-        u.call.q[0].flagged = true;
+        u.call.select(1, 1);
         u.reason[0].replace_text("SSO is out of scope for this sprint; we only need the invite flow fixed.");
         u.call.q[0].reason = u.reason[0].text.clone();
+        u.call.q[0].flagged = true;
+        s.back_open = true;
     }),
     ("help", |s| { s.calls.truncate(1); s.help_open = true; }),
     ("undo", |s| {
