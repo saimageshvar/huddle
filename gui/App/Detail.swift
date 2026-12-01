@@ -255,10 +255,9 @@ struct QuestionView: View {
                         HStack { Spacer(); chips }
                     }
                     let parts = question.question.split(separator: "\n", maxSplits: 1).map(String.init)
-                    Text(parts.first ?? "").font(.title3.bold()).fixedSize(horizontal: false, vertical: true)
+                    Text(inlineMarkdown(parts.first ?? "")).font(.title3.bold()).fixedSize(horizontal: false, vertical: true)
                     if parts.count > 1 {
-                        Text(parts[1].trimmingCharacters(in: .whitespacesAndNewlines)).foregroundColor(T.muted)
-                            .fixedSize(horizontal: false, vertical: true)
+                        MarkdownView(text: parts[1].trimmingCharacters(in: .whitespacesAndNewlines))
                     }
                     ForEach(0..<question.options.count, id: \.self) { oi in
                         OptionCard(call: call, i: i, oi: oi, compact: compact, maxPreview: geo.size.height * 0.4)
@@ -508,4 +507,9 @@ struct DraftLink: View {
             .disabled(empty || !call.live).opacity(empty ? 0.45 : 1)
             .help(empty ? "Ask about this question in the chat first, then draft the note from it" : "Write the note from your chat about this question")
     }
+}
+
+func inlineMarkdown(_ s: String) -> AttributedString {
+    let opts = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+    return (try? AttributedString(markdown: s, options: opts)) ?? AttributedString(s)
 }
