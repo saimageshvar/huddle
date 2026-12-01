@@ -240,3 +240,14 @@ fn fake_reply(req: u64, text: &str, sink: Sink) {
         sink(req, AgentEvent::Done);
     });
 }
+
+/// Kills side-assistant processes a previous run left behind (orphaned: their parent is launchd, pid 1).
+pub fn reap_stale() {
+    let run = |exe: &str, args: &[&str]| std::process::Command::new(exe).args(args).stderr(std::process::Stdio::null()).output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+    for pid in run("/usr/bin/pgrep", &["-f", "claude.*--name huddle \\[Hdl\\]"]).split_whitespace().filter_map(|p| p.parse::<i32>().ok()) {
+        if run("/bin/ps", &["-o", "ppid=", "-p", &pid.to_string()]).trim() == "1" {
+            unsafe { libc::kill(-pid, libc::SIGKILL); libc::kill(pid, libc::SIGKILL); }
+        }
+    }
+}

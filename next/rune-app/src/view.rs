@@ -615,7 +615,21 @@ fn drawer(u: &Ui, qi: usize, l: &Look, k: &Kit) -> El {
             panel("drawer-note", "Note", &look::NOTE, l.ink2, l, id)
                 .child(TextArea::new(&u.note[qi]).label(format!("Note for {}", u.call.header(qi))).placeholder("Why this answer, constraints, anything the agent should know").width(None).auto_grow(2, 8).reveal_caret_on_focus(true)
                     .on_edit(move |s: &mut Huddle| s.field(id, Field::Note, qi))
-                    .on_change(move |s: &mut Huddle, _: &mut Tx| s.synced(id, Field::Note, qi)).on_key(cmd_enter)
+                    .on_change(move |s: &mut Huddle, _: &mut Tx| s.synced(id, Field::Note, qi))
+                    .on_key(move |s: &mut Huddle, e: &rune::KeyEvent, tx: &mut Tx| {
+                        // Up on the note's first line goes back to the options.
+                        if e.key == rune::Key::Up && !e.mods.cmd && !e.mods.alt && !e.mods.shift {
+                            let Some(u) = s.ui_mut(id) else { return false };
+                            let ed = &u.note[qi];
+                            if !ed.text[..ed.focus.min(ed.text.len())].contains('\n') {
+                                u.focus[qi] = u.opts(qi);
+                                u.note[qi].focused = false;
+                                tx.blur();
+                                return true;
+                            }
+                        }
+                        cmd_enter(s, e, tx)
+                    })
                     .build(k).key(format!("field-note-{id}-{qi}")))
                 .child(actions)
         }
@@ -830,6 +844,18 @@ fn bubble(id: u64, qi: usize, i: usize, m: &ChatMsg, u: &Ui, l: &Look, k: &Kit) 
         let what = m.tool.clone().map(|t| format!("{t}…")).unwrap_or_else(|| if shown.is_empty() { "Thinking…".into() } else { String::new() });
         if !what.is_empty() { c = c.child(busy(l, &what)); }
     }
+    if !m.live && !m.failed && !shown.is_empty() {
+        let text = shown.to_string();
+        let copy = text.clone();
+        let mut acts = row().key("msg-actions").gap(2.0).ml(-10.0)
+            .child(chip(format!("copy-msg-{i}"), "Copy", &look::COPY, l)
+                .on_press_tx(move |s: &mut Huddle, tx: &mut Tx| { tx.copy(copy.clone()); s.say("Copied", "", true); }));
+        if u.call.live() {
+            acts = acts.child(chip(format!("note-msg-{i}"), "Add to note", &look::NOTE, l)
+                .on_press(move |s: &mut Huddle| s.add_to_note(id, qi, &text)));
+        }
+        c = c.child(acts);
+    }
     if stopped {
         c = c.child(row().key("stopped").gap(6.0).center_y()
             .child(icon(&look::STOP, 11.0).color(l.ink3)).child(ink("Stopped", SMALL, l.ink3)));
@@ -904,6 +930,7 @@ fn model_picker(s: &Huddle, l: &Look, layer: &mut Vec<El>) -> El {
                 .child(ink(*e, look::ui(11.5, 600.0), if on { l.card } else { l.ink2 })));
         }
         menu = menu.child(row().px(10.0).pt(6.0).child(ink("Effort", TINY, l.ink3))).child(eff);
+        menu = menu.child(ink("Applies from your next message", SMALL, l.ink3).px(10.0).pt(6.0));
         layer.push(menu);
     }
     trigger

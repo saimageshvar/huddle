@@ -590,3 +590,16 @@ is taken. Screenshots: `shots/base/*-{light,dark}.png`, `shots/live-*.png`, `sho
   single choice, and a Call menu item "Clear Answer". Focus stays on the option that was picked. Listed in the help sheet
   and README. Not undoable (a re-pick is one key). Test `clear_answer_unpicks_and_clears_other_text`.
 - Shots: `shots/polish2/4-*.png`.
+
+## 5: parity with the Swift app
+
+- Read all of `gui/App`, `Shared/Wire.swift`, `Hook/`, README and the 35-commit log; `PARITY.md` has the table (feature,
+  Swift, Rune, status, decision).
+- Ported: menu bar item (count, call list, Open, Quit; `rune::Tray`, template H mark), Glass arrival sound, Copy and
+  Add to note on assistant replies, Down from the last option into the note and Up back, reaping orphaned
+  assistant processes at start (`huddle_core::agent::reap_stale`), "applies from your next message" in the model menu, and
+  window size and place memory (`next-window.json`, dropped if the spot is off-screen).
+- Skipped, with reasons in the table: pasted images and paste chips (no image clipboard in Rune, no attachment path in core),
+  resizable/collapsible panes and zoom (conflicts with the always-open discussion), close-hides-window (would let a closed
+  window keep `--live` silently listening), the setup CLI and hook auto-start (the Swift hook is reused).
+- Shots: `shots/parity/*.png`.

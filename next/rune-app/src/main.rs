@@ -111,7 +111,9 @@ fn main() {
         .on_close_request(|s, _| if s.quit_gate() { rune::CloseResponse::Close } else { rune::CloseResponse::Defer })
         .on_window(|w| mac::remember_window(w)).on_open_url(|s, url, tx| s.open_url(url, tx)).on_quit(|s, _| s.shutdown());
     let h = app.handle();
+    mac::connect(&h);
     if rune::tooling::headless_run().is_none() {
+        std::thread::spawn(huddle_core::agent::reap_stale);
         let live = std::env::args().any(|a| a == "--live");
         let path = huddle_core::socket_path(live, "rune");
         let shown = path.display().to_string();
@@ -611,6 +613,45 @@ mod tests {
         key(&mut rt, Key::Backspace, Mods::default());
         for _ in 0..60 { rt.frame(1.0 / 60.0); }
         assert_eq!(rt.state.calls[0].qi, 0, "clearing cancels the auto-advance");
+    }
+
+    #[test]
+    fn down_past_the_last_option_enters_the_note_and_up_returns() {
+        let mut rt = rt_sized((1280.0, 800.0));
+        rt.update(|s, _| { s.calls.clear(); s.sel = None; s.arrive(demo_requests().remove(0), None); });
+        for _ in 0..30 { rt.frame(1.0 / 60.0); }
+        for _ in 0..3 { key(&mut rt, Key::Down, Mods::default()); }
+        assert_eq!(rt.state.calls[0].focus[0], 3, "focus reached Something else");
+        assert!(!rt.state.typing());
+        key(&mut rt, Key::Down, Mods::default());
+        for _ in 0..20 { rt.frame(1.0 / 60.0); }
+        assert!(rt.state.typing() && rt.state.calls[0].drawer == state::Drawer::Note, "Down from the last option lands in the note");
+        rt.key(KeyEvent { key: Key::Text("two\nlines".into()), mods: Mods::default() }); rt.frame(1.0 / 60.0);
+        key(&mut rt, Key::Up, Mods::default());
+        assert!(rt.state.typing(), "Up on the second line moves the caret, not out of the note");
+        key(&mut rt, Key::Up, Mods::default());
+        for _ in 0..3 { rt.frame(1.0 / 60.0); }
+        assert!(!rt.state.typing(), "Up on the first line leaves the note");
+        assert_eq!(rt.state.calls[0].focus[0], 3, "…to the last option");
+    }
+
+    #[test]
+    fn a_reply_can_be_copied_or_added_to_the_note() {
+        let mut rt = rt_sized((1280.0, 800.0));
+        rt.update(|s, _| { s.calls.clear(); s.sel = None; s.arrive(demo_requests().remove(0), None); });
+        rt.update(|s, _| {
+            let t = &mut s.calls[0].call.threads[0];
+            t.push(huddle_core::ChatMsg { mine: true, text: "why?".into(), time: std::time::SystemTime::now(), live: false, failed: false, tool: None, pick: None });
+            t.push(huddle_core::ChatMsg { mine: false, text: "Because PKCE.".into(), time: std::time::SystemTime::now(), live: false, failed: false, tool: None, pick: None });
+        });
+        for _ in 0..30 { rt.frame(1.0 / 60.0); }
+        assert!(rt.find("copy-msg-1").is_some());
+        let (x, y) = rt.find("note-msg-1").unwrap();
+        rt.pointer_move(x, y); rt.pointer_down(x, y); rt.pointer_up(x, y); rt.frame(1.0 / 60.0);
+        assert_eq!(rt.state.calls[0].call.q[0].note, "Because PKCE.");
+        assert_eq!(rt.state.calls[0].note[0].text, "Because PKCE.");
+        rt.update(|s, _| s.add_to_note(1, 0, "More."));
+        assert_eq!(rt.state.calls[0].call.q[0].note, "Because PKCE.\nMore.");
     }
 
     #[test]

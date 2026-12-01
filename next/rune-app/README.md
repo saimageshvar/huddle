@@ -116,6 +116,7 @@ While neither app runs, the hook falls back to Claude Code's own question dialog
 | `1`–`9` | Pick an option (the last number is Something else); on Review, open that question |
 | `↑` `↓` | Move the preview focus · `Space` / `↵` picks it (on Review, `↵` sends) |
 | `←` `→` `Tab` | Previous or next question |
+| `↓` past Something else | Into the note (↑ on its first line comes back) |
 | `⌫` | Clear this question's answer (also Space on the picked single choice, as in the Swift app) |
 | `o` `n` `/` | Something else · note · jump to the discussion box |
 | `⌘↵` / `⌘⇧↵` | Submit / send back (also from inside text fields); the header's **Send back…** button opens the same form |
@@ -130,7 +131,7 @@ actions with their shortcuts.
 
 ## Tests
 
-`cargo test`: 26 tests, plus one ignored that drives the real `claude -p`. `cd ../core && cargo test` covers the shared logic.
+`cargo test`: 33 tests, plus one ignored that drives the real `claude -p`. `cd ../core && cargo test` covers the shared logic.
 
 
 `cargo test` drives the real view headlessly: a request over a real Unix socket is answered by
@@ -148,6 +149,7 @@ becomes Apply suggestion. `cargo test -- --ignored real_claude` does the same ag
   error + Retry with a hint, quick replies, copy conversation, "discussed" marks on questions.
 - Countdown ring drains over the hour; amber under 10 min; expired calls show a banner, then
   file themselves under Sent.
+- Menu bar item (H mark, waiting count, a menu of the waiting calls), arrival sound (Glass; `HUDDLE_NO_SOUND=1` mutes), window size and place remembered in `next-window.json`. See `PARITY.md` for the full Swift comparison.
 - Arrival signal: Dock badge with the waiting count, one bounce, window raised without taking
   key focus. The Dock icon's menu lists the waiting calls; pick one to open it.
 - Idle CPU ≈ 1 % with nine waiting calls (`ambient_fps(24)`, no endless loops).

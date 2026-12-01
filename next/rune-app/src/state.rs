@@ -248,6 +248,18 @@ impl Huddle {
         }
     }
 
+    /// Appends an assistant reply to the question's note (the chat's "Add to note").
+    pub fn add_to_note(&mut self, id: u64, qi: usize, text: &str) {
+        let Some(u) = self.ui_mut(id) else { return };
+        if !u.call.live() { return; }
+        let joined = if u.note[qi].text.trim().is_empty() { text.to_string() } else { format!("{}\n{text}", u.note[qi].text.trim_end()) };
+        u.note[qi].replace_text(joined);
+        u.call.q[qi].note = u.note[qi].text.clone();
+        u.call.note_typed(qi);
+        u.drawer = Drawer::Note;
+        self.say("Added to the note", "", true);
+    }
+
     pub fn say(&mut self, text: &str, detail: &str, good: bool) {
         self.toast = Some(Toast { id: 0, text: text.into(), detail: detail.into(), good, until: self.clock + 2.8, undo: false });
     }
@@ -443,6 +455,8 @@ impl Huddle {
         let items = self.calls.iter().filter(|u| u.call.live())
             .map(|u| rune::JumpItem::new(u.call.session_name(), format!("huddle-call:{}", u.id))).collect();
         rune::set_jump_list(rune::JumpList::new().category("Waiting", items));
+        let live: Vec<(u64, String)> = self.calls.iter().filter(|u| u.call.live()).map(|u| (u.id, u.call.session_name())).collect();
+        crate::mac::tray_update(live.len(), &live);
     }
 
     /// A pick from the Dock menu.
@@ -486,6 +500,7 @@ impl Huddle {
     /// Quit: a send in its grace period goes out; calls still waiting are dropped, which closes their hooks'
     /// connections so each agent falls back to Claude Code's own question dialog at once. The socket file goes too.
     pub fn shutdown(&mut self) {
+        if self.persist { crate::mac::save_frame(); }
         self.commit_pending();
         self.calls.clear();
         if let Some(p) = self.socket_owned.take() { let _ = std::fs::remove_file(p); }
@@ -673,6 +688,11 @@ pub fn on_key(s: &mut Huddle, e: &KeyEvent, tx: &mut Tx) -> bool {
             "/" => s.focus_chat(),
             _ => return false,
         },
+        // Down past Something else drops into the note, as in the Swift app.
+        Key::Down if u.focus[qi] >= n_opts && u.call.live() => {
+            if let Some(u) = s.cur_mut() { u.drawer = Drawer::Note; u.note[qi].focused = true; }
+            tx.scroll_into_view("drawer-note");
+        }
         Key::Up | Key::Down => {
             if let Some(u) = s.cur_mut() {
                 let f = u.focus[qi] as isize + if e.key == Key::Up { -1 } else { 1 };
