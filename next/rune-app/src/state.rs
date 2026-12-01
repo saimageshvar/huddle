@@ -93,6 +93,7 @@ pub struct Huddle {
     pub sent: Vec<Sent>,
     pub prefs: Prefs,
     pub picker_open: bool,
+    pub theme_open: bool,
     /// The send-back form (a modal sheet listing every question of the selected call) is open.
     pub back_open: bool,
     pub toast: Option<Toast>,
@@ -123,7 +124,7 @@ pub struct Huddle {
 
 impl Huddle {
     pub fn new(mode: Mode, prefs: Prefs) -> Huddle {
-        Huddle { mode, calls: Vec::new(), sel: None, sent: Vec::new(), prefs, picker_open: false, back_open: false,
+        Huddle { mode, calls: Vec::new(), sel: None, sent: Vec::new(), prefs, picker_open: false, theme_open: false, back_open: false,
                  toast: None, handle: None, socket: huddle_core::socket_path(mode == Mode::Live, "rune").display().to_string(),
                  listen_err: None, scratch: TextEdit::new(""), filter: TextEdit::new(""), clock: 0.0, last_tick: 0.0, icon: false, pending: None, help_open: false, persist: false, open_sent: None, inject_at: None, skip_armed: None, advance_at: None, nudge: None, next_id: 1 }
     }
@@ -265,6 +266,23 @@ impl Huddle {
             u.hover = None;
             if let Some(&o) = p.options.first() { u.focus[p.q] = o; u.deliberate[p.q] = true; }
         }
+    }
+
+    pub fn set_named_theme(&mut self, name: &str) {
+        if let Some(i) = crate::look::themes().0.iter().position(|t| t.name.eq_ignore_ascii_case(name)) { self.set_theme_index(i); }
+    }
+
+    pub fn set_theme_index(&mut self, i: usize) {
+        if let Some(t) = crate::look::themes().0.get(i) { self.prefs.theme = t.name.clone(); if self.persist { self.prefs.save(); } }
+    }
+
+    /// Steps through the themes (`d` = ±1); the menu's Next / Previous Theme.
+    pub fn step_theme(&mut self, d: isize) {
+        let all = &crate::look::themes().0;
+        let i = all.iter().position(|t| t.name.eq_ignore_ascii_case(&self.prefs.theme)).unwrap_or(0) as isize;
+        self.set_theme_index((i + d).rem_euclid(all.len() as isize) as usize);
+        let name = self.prefs.theme.clone();
+        self.say(&name, "Theme", true);
     }
 
     pub fn set_model(&mut self, m: &str, e: &str) {
@@ -558,6 +576,7 @@ pub fn on_key(s: &mut Huddle, e: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Escape => {
             if s.typing() { tx.blur(); return true; }
             if s.picker_open { s.picker_open = false; return true; }
+            if s.theme_open { s.theme_open = false; return true; }
             if s.help_open { s.help_open = false; return true; }
             if let Some(u) = s.cur_mut() { if u.drawer != Drawer::None { u.drawer = Drawer::None; return true; } }
             return false;

@@ -9,11 +9,16 @@ mod view;
 
 use huddle_core::{Prefs, ServerEvent, fixtures::demo_requests};
 use rune::{App, AppSpec, MenuItem};
+use look::Look;
 use state::{Huddle, Mode};
 
 fn init() -> Huddle {
     let live = rune::extra_args().iter().any(|a| a == "--live") || std::env::args().any(|a| a == "--live");
-    let mut s = Huddle::new(if live { Mode::Live } else { Mode::Demo }, Prefs::load());
+    let mut prefs = Prefs::load();
+    // `--look NAME` overrides the saved theme for this run (headless renders, screenshots).
+    let args: Vec<String> = rune::extra_args().iter().cloned().chain(std::env::args()).collect();
+    if let Some(n) = args.windows(2).find(|w| w[0] == "--look").map(|w| w[1].clone()) { prefs.theme = n; }
+    let mut s = Huddle::new(if live { Mode::Live } else { Mode::Demo }, prefs);
     if !live {
         for r in demo_requests() { s.arrive(r, None); }
     }
@@ -45,6 +50,12 @@ fn menus() -> Vec<MenuItem<Huddle>> {
         item("Add a Note  n", None, "Call", |s, tx| {
             if let Some(u) = s.cur_mut().filter(|u| !u.review) { let qi = u.qi; u.drawer = state::Drawer::Note; u.note[qi].focused = true; tx.scroll_into_view("drawer-note"); }
         }),
+        item("Paper Blue", None, "Theme", |s, _| s.set_named_theme("Paper Blue")),
+        item("Paper Orange", None, "Theme", |s, _| s.set_named_theme("Paper Orange")),
+        item("Dark", None, "Theme", |s, _| s.set_named_theme("Dark")),
+        MenuItem::separator().menu("Theme"),
+        item("Next Theme", Some("cmd+shift+t"), "Theme", |s, _| s.step_theme(1)),
+        item("Previous Theme", None, "Theme", |s, _| s.step_theme(-1)),
         item("Focus Discussion", Some("cmd+slash"), "View", |s, _| s.focus_chat()),
         item("Keyboard Shortcuts", Some("shift+slash"), "View", |s, _| s.help_open = !s.help_open),
         item("Huddle Keyboard Shortcuts", None, "Help", |s, _| s.help_open = true),
@@ -481,5 +492,21 @@ mod tests {
             key(&mut rt, Key::Command('/'), Mods { cmd: true, ..Mods::default() });
             assert!(rt.state.typing() && rt.find("chat").is_some(), "cmd+/ focuses the box and never closes it");
         }
+    }
+
+    #[test]
+    fn the_theme_switches_and_changes_the_look() {
+        let mut rt = rt();
+        assert_eq!(rt.state.prefs.theme, "Paper Blue", "white and blue by default");
+        rt.update(|s, _| s.set_named_theme("Dark"));
+        assert!(Look::named(&rt.state.prefs.theme).dark);
+        rt.update(|s, _| s.step_theme(1));
+        assert_eq!(rt.state.prefs.theme, "Paper Blue", "Next Theme wraps round");
+        rt.update(|s, _| s.step_theme(1));
+        assert_eq!(rt.state.prefs.theme, "Paper Orange");
+        let (x, y) = rt.find("theme-btn").unwrap();
+        rt.pointer_down(x, y); rt.pointer_up(x, y);
+        for _ in 0..20 { rt.frame(1.0 / 60.0); }
+        assert!(rt.find("theme-menu").is_some() && rt.find("theme-2").is_some(), "the picker lists every theme");
     }
 }

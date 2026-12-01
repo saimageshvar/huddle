@@ -2,10 +2,18 @@ use crate::wire::huddle_home;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct Prefs { pub model: String, pub effort: String }
+pub struct Prefs {
+    pub model: String,
+    pub effort: String,
+    /// Name of the colour theme the Rune app uses (older prefs files have none).
+    #[serde(default = "default_theme")]
+    pub theme: String,
+}
+
+fn default_theme() -> String { "Paper Blue".into() }
 
 impl Default for Prefs {
-    fn default() -> Self { Prefs { model: "sonnet".into(), effort: "medium".into() } }
+    fn default() -> Self { Prefs { model: "sonnet".into(), effort: "medium".into(), theme: default_theme() } }
 }
 
 impl Prefs {

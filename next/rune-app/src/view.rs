@@ -13,7 +13,7 @@ const RAIL_COMPACT: f32 = 76.0;
 
 pub fn view(s: &Huddle, cx: &mut Cx<Huddle>) -> El {
     if s.icon { return app_icon(); }
-    let l = Look::new(cx.system_dark());
+    let l = Look::named(&s.prefs.theme);
     let k = l.kit();
     let inset = cx.titlebar_inset();
     let win_h = cx.window_layout_with("root", |r| r[3]).unwrap_or(700.0);
@@ -52,6 +52,7 @@ pub fn view(s: &Huddle, cx: &mut Cx<Huddle>) -> El {
                 || matches!(&e.key, rune::Key::Text(t) if t == " " || (t.len() == 1 && t.chars().all(|c| c.is_ascii_digit())));
             if nav && !s.typing() && !s.back_open && !e.mods.cmd { crate::state::on_key(s, e, tx) } else { false }
         }).child(titlebar(s, &l, inset)).child(body);
+    if s.theme_open { layer.push(theme_menu(s, &l)); }
     if s.back_open && let Some(u) = s.cur() { root = root.child(back_form(u, &l, &k, win_h)); }
     if let Some(t) = &s.toast { root = root.child(toast(s, t, &l)); }
     if s.help_open { root = root.child(help(&l)); }
@@ -163,6 +164,10 @@ fn titlebar(s: &Huddle, l: &Look, inset: f32) -> El {
                 .child(ink("waiting", look::ui(11.5, 600.0), l.accent_ink))));
     }
     r = r.child(spacer());
+    r = r.child(row().key("theme-btn").size(24.0, 24.0).radius(12.0).center().cursor(Cursor::Pointer).role("button").label("Theme")
+        .has_popup(rune::HasPopup::Menu).expanded(s.theme_open).help("Theme")
+        .hover(l.ink.alpha(0.06)).press_scale(0.92).on_press(|s: &mut Huddle| s.theme_open = !s.theme_open)
+        .child(icon(&look::PALETTE, 14.0).color(l.ink3)));
     r = r.child(row().key("help-toggle").size(24.0, 24.0).radius(12.0).border(1.0, l.line).center().cursor(Cursor::Pointer).role("button").label("Keyboard shortcuts")
         .hover(l.ink.alpha(0.06)).press_scale(0.92).on_press(|s: &mut Huddle| s.help_open = !s.help_open)
         .child(ink("?", look::ui(13.0, 650.0), l.ink3)));
@@ -802,6 +807,26 @@ fn bubble(id: u64, qi: usize, i: usize, m: &ChatMsg, u: &Ui, l: &Look, k: &Kit) 
     c
 }
 
+fn theme_menu(s: &Huddle, l: &Look) -> El {
+    let (all, notes) = look::themes();
+    let mut menu = col().key("theme-menu").w(240.0).padding(6.0).gap(2.0).radius(12.0).fill(l.card).border(1.0, l.line).shadow(8.0, 28.0, l.shadow)
+        .anchored("theme-btn", rune::Side::Bottom, rune::Align::End, 6.0).transition(Transition::scale(0.96).combined(Transition::opacity())).motion(look::POP)
+        .role("menu").modal(true, |s: &mut Huddle| s.theme_open = false);
+    for (i, t) in all.iter().enumerate() {
+        let on = s.prefs.theme.eq_ignore_ascii_case(&t.name);
+        let tl = Look::from_theme(t).unwrap_or(*l);
+        let swatch = row().key("swatch").size(30.0, 20.0).radius(6.0).fill(tl.bg).border(1.0, tl.line).center().gap(3.0)
+            .child(el().size(8.0, 8.0).radius(4.0).fill(tl.accent)).child(el().size(8.0, 3.0).radius(1.5).fill(tl.ink));
+        menu = menu.child(row().key(format!("theme-{i}")).w_full().px(10.0).py(7.0).gap(10.0).center_y().radius(8.0).cursor(Cursor::Pointer)
+            .role("menuitemradio").label(t.name.clone()).checked(on).hover(l.ink.alpha(0.05)).fill(if on { l.accent_soft } else { Color::TRANSPARENT })
+            .on_press(move |s: &mut Huddle| { s.set_theme_index(i); s.theme_open = false; })
+            .child(swatch).child(ink(t.name.clone(), look::ui(12.5, 600.0), l.ink).grow(1.0))
+            .child(if on { icon(&look::CHECK, 13.0).color(l.accent_ink) } else { el() }));
+    }
+    if !notes.is_empty() { menu = menu.child(ink(format!("{} theme file{} skipped, see the terminal", notes.len(), if notes.len() == 1 { "" } else { "s" }), SMALL, l.red).px(10.0).pt(6.0).wrap()); }
+    menu.child(ink("Add JSON files to ~/.huddle/next-themes", SMALL, l.ink3).px(10.0).pt(6.0).wrap())
+}
+
 fn model_picker(s: &Huddle, l: &Look, layer: &mut Vec<El>) -> El {
     let trigger = row().key("model").h(26.0).px(9.0).gap(5.0).center_y().radius(7.0).border(1.0, l.line).cursor(Cursor::Pointer)
         .role("button").label("Assistant model").has_popup(rune::HasPopup::Menu).expanded(s.picker_open)
@@ -1017,7 +1042,7 @@ fn help(l: &Look) -> El {
     let rows: &[(&str, &str)] = &[
         ("1 – 9", "Pick an option"), ("↑ ↓", "Move focus · Space picks"), ("← → Tab", "Previous / next question"),
         ("o", "Something else"), ("n", "Add a note"), ("/", "Jump to the discussion box"),
-        ("⌘↵", "Submit"), ("⌘⇧↵", "Send back"), ("⌘Z", "Undo a send (5 s)"), ("⌘1 – ⌘9", "Jump to a call"), ("⌘[  ⌘]", "Previous / next call"), ("⌘F", "Filter the inbox (6+ calls)"),
+        ("⌘↵", "Submit"), ("⌘⇧↵", "Send back"), ("⌘Z", "Undo a send (5 s)"), ("⌘1 – ⌘9", "Jump to a call"), ("⌘[  ⌘]", "Previous / next call"), ("⌘F", "Filter the inbox (6+ calls)"), ("⌘⇧T", "Next theme"),
         ("Esc", "Leave a field, close a panel"), ("/note …", "In the discussion: draft a note"), ("?", "This sheet"),
     ];
     let mut grid = col().gap(2.0);
@@ -1041,7 +1066,7 @@ fn help(l: &Look) -> El {
 
 /// The Dock icon: a paper squircle with the listening rings and the violet light.
 fn app_icon() -> El {
-    let l = Look::new(false);
+    let l = Look::named(look::DEFAULT_THEME);
     rune::canvas_with(move |size, _| {
         let w = size[0];
         let m = w * 0.09;

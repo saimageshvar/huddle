@@ -495,3 +495,21 @@ is taken. Screenshots: `shots/base/*-{light,dark}.png`, `shots/live-*.png`, `sho
   assistant knows, and the three starter prompts. The idle screen (no call selected) has no chat: there is
   nothing to discuss. Test `the_discussion_is_always_open_even_in_a_popup_window`.
 - Shots: `shots/polish/C-{one,multi,chat}-{720,1280}.png`.
+
+## E: themes
+
+- Saw: one violet-on-warm-paper look, tied to the system light/dark switch; every colour a Rust literal.
+- Changed: `Look` is now resolved from a `Theme` (named colour tokens, JSON). Built-ins are
+  `themes/{paper-blue,paper-orange,dark}.json` (Dark is the old dark look, token for token). User themes are
+  JSON files in `$HUDDLE_HOME/next-themes/`, no recompile; only bg, card, ink and accent are required, the rest
+  derive. The default is Paper Blue (white surfaces, `#2563EB`, slate greys); Paper Orange uses `#C2410C` because
+  brighter oranges fail 4.5:1 with white text. Switcher: palette button in the title bar (lists all themes, user
+  ones included), Theme menu, ⌘⇧T Next Theme, `--look NAME`; persisted as `theme` in next-prefs.json (core
+  `Prefs`, old files default to Paper Blue). The theme no longer follows the system appearance.
+- Contrast: a unit test checks every built-in for 4.5:1 on all the surfaces text sits on (hover/selected tint,
+  preview, chat bubble, undo pill, status colours). It failed at first on red/amber text (fixed by darkening them in
+  the light themes and lightening in Dark). Looked at the selected, preview, chat bubble, modal, undo pill, idle
+  and help states in Paper Blue; chat+selected+preview in Orange and Dark.
+- Tests: `colours_parse`, `a_minimal_theme_derives_the_rest`, `user_themes_drop_in_and_bad_ones_are_reported`,
+  `built_in_themes_meet_aa_contrast`, `the_theme_switches_and_changes_the_look`.
+- Shots: `shots/polish/E-*.png`.

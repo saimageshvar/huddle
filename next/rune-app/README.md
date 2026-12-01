@@ -45,7 +45,7 @@ Then, in the window:
 |---|---|---|
 | `./run.sh` (demo) | `$HUDDLE_HOME/next-rune.sock` | Preloads the three fixtures from huddle-core |
 | `./run.sh --live` | `$HUDDLE_HOME/gui.sock` | What the existing Swift `huddle-hook` dials. Refuses to start while another app (the Swift Huddle) answers there |
-| `target/release/huddle-rune --snap out.png --scene NAME [--theme dark]` | none | Headless render. `--list-scenes` lists the scenes |
+| `target/release/huddle-rune --snap out.png --scene NAME [--look "Dark"]` | none | Headless render. `--list-scenes` lists the scenes |
 | `target/release/huddle-rune --scene one --script scripts/pick-submit.json --strip s.png --frames 48 --every 4` | none | Headless animation strip |
 
 `HUDDLE_HOME` defaults to `~/.huddle`. Model and effort for the assistant persist in
@@ -53,6 +53,42 @@ Then, in the window:
 
 Scenes: `idle`, `one`, `picked`, `multi`, `chat`, `tool`, `note`, `other`, `review`, `back`,
 `cancelled`, `toast`, `undo`, `help`, `ledger`, `arrive`, `icon`.
+
+## Themes
+
+The default theme is **Paper Blue**: white surfaces, a bright blue accent (`#2563EB`) and crisp neutral greys. Also built in:
+**Paper Orange** and **Dark**. Switch with the palette button in the title bar, the **Theme** menu (`⌘⇧T` is Next
+Theme) or `--look "Paper Orange"` for one run; the choice is saved as `theme` in `$HUDDLE_HOME/next-prefs.json`.
+
+Add your own with no recompile: put a JSON file in `$HUDDLE_HOME/next-themes/` (`~/.huddle/next-themes/`) and
+restart. A file whose `name` matches a built-in replaces it; a broken file is skipped with a note in the theme
+picker and on stderr. `themes/*.json` in this folder are the built-ins, and a good starting point.
+
+```json
+{
+  "name": "Mint",            // required, shown in the picker
+  "dark": false,             // true for a dark theme (tunes shadows and a few tints)
+  "bg": "#FFFFFF",           // required: the window behind the sheet
+  "card": "#FFFFFF",         // required: the sheet, option cards, composer
+  "ink": "#0F172A",          // required: primary text
+  "accent": "#0A7A5A",       // required: selection, primary buttons, focus ring
+  "rail": "#F6F8FB",         // inbox rail and discussion pane (default: bg)
+  "sunk": "#F3F5F9",         // preview panes, code, inset panels
+  "line": "#D5DBE5",         // borders of controls
+  "line_soft": "#E6EAF0",    // hairlines and card borders
+  "ink2": "#475569",         // secondary text
+  "ink3": "#5B6B80",         // tertiary text, captions
+  "accent_ink": "#065F46",   // accent used as text on a light tint
+  "accent_soft": "#0A7A5A1A",// tint behind a selected option
+  "on_accent": "#FFFFFF",    // text on an accent fill
+  "green": "#15803D", "amber": "#92400E", "red": "#C81E1E",
+  "shadow": "#0F172A24"
+}
+```
+
+The `//` comments are for reading only (JSON has none). Only the first six keys are required; the rest are derived from them. Colours are `#rgb`, `#rrggbb`, `#rrggbbaa` or
+`oklch(L C H)` / `oklch(L C H / A)`. Keep text at 4.5:1 or better on the surfaces it sits on (`cargo test` checks
+the built-ins that way: ink, ink2, ink3 on bg, rail, card and sunk; accent, status colours and on_accent on theirs).
 
 ## Going live and back
 
