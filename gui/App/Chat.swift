@@ -122,6 +122,15 @@ struct PasteChip: View {
     }
 }
 
+/// The text after a `Note:` line in a reply, when there is one.
+func noteSection(_ text: String) -> String? {
+    let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+    guard let k = lines.lastIndex(where: { $0.trimmingCharacters(in: CharacterSet(charactersIn: "*#_ ")).lowercased().hasPrefix("note:") }) else { return nil }
+    let head = lines[k].trimmingCharacters(in: CharacterSet(charactersIn: "*#_ ")).dropFirst(5)
+    let out = ([String(head)] + lines[(k + 1)...]).joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    return out.isEmpty ? nil : out
+}
+
 struct ChatPick { let q: Int; let options: [Int] }
 
 /// Splits a trailing `PICK: Qn a,b` line off an assistant reply; the line is also hidden while it is still streaming in.
@@ -188,7 +197,8 @@ struct MsgView: View {
                             if call.live {
                                 small("Add to note", "square.and.pencil") {
                                     let n = call.q[i].note
-                                    call.q[i].note = n.isEmpty ? shown : n + "\n" + shown
+                                    let add = noteSection(shown) ?? shown
+                                    call.q[i].note = n.isEmpty ? add : n + "\n" + add
                                     call.noteTyped(i)
                                 }
                             }
