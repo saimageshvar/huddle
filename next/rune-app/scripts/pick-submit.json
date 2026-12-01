@@ -1,0 +1,7 @@
+[
+  {"t":0.3,"type":"key","name":"1"},
+  {"t":0.9,"type":"key","name":"3"},
+  {"t":1.5,"type":"tap","key":"opt-1"},
+  {"t":2.1,"type":"key","name":"Enter","cmd":true},
+  {"t":3.6,"type":"mark","name":"end"}
+]
