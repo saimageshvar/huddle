@@ -407,7 +407,7 @@ final class Store: ObservableObject {
         let who = dir.isEmpty ? "A Claude question" : "A Claude question in \(dir)"
         let p = Process()
         p.executableURL = URL(fileURLWithPath: hey)
-        p.arguments = ["now", "\(who) has been waiting 5 minutes", "--id", "huddle-\(c.id.uuidString)",
+        p.arguments = ["now", "\(who) has been waiting 5 minutes", "--quiet", "--id", "huddle-\(c.id.uuidString)",
                        "--cta", "Open Huddle", "--cta-run", "open \"$HOME/Applications/Huddle.app\""]
         p.standardOutput = FileHandle.nullDevice
         p.standardError = FileHandle.nullDevice
