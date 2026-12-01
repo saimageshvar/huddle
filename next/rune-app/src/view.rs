@@ -342,8 +342,7 @@ fn stepper(s: &Huddle, u: &Ui, l: &Look) -> El {
         c = c.child(badge).child(ink(u.call.header(i), look::ui(12.5, if cur { 600.0 } else { 520.0 }), if cur { l.ink } else { l.ink2 }));
         if s.nudge == Some((id, i)) && !cur {
             // The next step, gently pointed out after a pick (instead of jumping there).
-            c = c.child(el().key("nudge").absolute(0.0, 0.0).w_full().h_full().radius(15.0).border(1.5, l.accent.alpha(0.5)).fill(l.accent_soft)
-                .transition(Transition::scale(0.9).combined(Transition::opacity())).motion(look::POP));
+            c = c.child(next_hint(l));
         }
         if u.unread[i] { c = c.child(el().key("unread").size(6.0, 6.0).radius(3.0).fill(l.accent)); }
         else if !u.call.threads[i].is_empty() { c = c.child(icon(&look::CHAT, 11.0).key("discussed").color(l.ink3)); }
@@ -354,8 +353,7 @@ fn stepper(s: &Huddle, u: &Ui, l: &Look) -> El {
         .role("tab").label("Review").checked(on).hover(l.ink.alpha(0.04)).press_scale(0.96)
         .on_press(move |s: &mut Huddle| { s.nudge = None; if let Some(u) = s.ui_mut(id) { u.review = true; } });
     if s.nudge == Some((id, u.n())) && !on {
-        c = c.child(el().key("nudge").absolute(0.0, 0.0).w_full().h_full().radius(15.0).border(1.5, l.accent.alpha(0.5)).fill(l.accent_soft)
-            .transition(Transition::scale(0.9).combined(Transition::opacity())).motion(look::POP));
+        c = c.child(next_hint(l));
     }
     if on {
         c = c.child(el().key("step-puck").matched(format!("step-puck-{id}").as_str()).matched_in_place().matched_motion(look::PICK)
@@ -366,6 +364,13 @@ fn stepper(s: &Huddle, u: &Ui, l: &Look) -> El {
             .child(ink("Review", look::ui(12.5, if on { 600.0 } else { 520.0 }), if on { l.ink } else { l.ink2 })));
     // Many or long question names scroll sideways instead of clipping Review.
     el().key("stepper-scroll").w_full().scroll_x().scroll_edge_fade(16.0).child(r)
+}
+
+/// A small accent arrow on the chip that comes next. Only the current chip is ever tinted or ringed,
+/// so the highlighted tab is always the question on screen.
+fn next_hint(l: &Look) -> El {
+    icon(&look::CHEVRON, 11.0).key("next-hint").color(l.accent)
+        .transition(Transition::offset(-4.0, 0.0).combined(Transition::opacity())).motion(look::POP)
 }
 
 /// Every question and what will be sent for it, on one page; a row jumps back to its question.

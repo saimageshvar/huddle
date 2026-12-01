@@ -539,3 +539,16 @@ is taken. Screenshots: `shots/base/*-{light,dark}.png`, `shots/live-*.png`, `sho
     gone; with a stand-in listener holding `gui.sock` it stayed up showing the refusal, SIGTERM exited it and the
     other listener's file was untouched.
 - Shots: `shots/polish/F-{blocked,quit}.png`.
+
+# Polish round 2
+
+## 1: the highlighted tab is the question shown
+
+- Saw: at ~720 pt, after a click pick (or a key pick of an option with a preview) the header showed Q1 with a
+  green check while the Q2 tab wore an accent ring and tint. Cause: not `qi` — the "nudge" invitation to the next
+  step was drawn exactly like a selected chip, so two tabs looked highlighted.
+- Changed: only the current chip is ever tinted or ringed; the next chip gets a small accent arrow (`next-hint`).
+  Test `the_highlighted_tab_is_always_the_question_shown` checks, at every frame of a click pick, the auto-advance
+  delay, Right/Left/Tab/Shift-Tab, Review and tab clicks, at 720 and 1280 pt, that the puck sits in the shown
+  question's tab and no second highlight exists.
+- Shots: `shots/polish2/1-tab-{light,dark}.png`.

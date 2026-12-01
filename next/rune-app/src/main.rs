@@ -477,7 +477,7 @@ mod tests {
         key(&mut rt, Key::Text("2".into()), Mods::default());
         for _ in 0..50 { rt.frame(1.0 / 60.0); }
         assert_eq!(rt.state.calls[0].qi, 0, "stays to read the preview");
-        assert!(rt.find("nudge").is_some(), "the next step is pointed out");
+        assert!(rt.find("next-hint").is_some(), "the next step is pointed out");
         // A key pick of an option without a preview, on a fresh question, moves on by itself.
         key(&mut rt, Key::Right, Mods::default());
         let req = demo_requests().remove(0);
@@ -486,6 +486,58 @@ mod tests {
         key(&mut rt, Key::Text("3".into()), Mods::default());
         for _ in 0..50 { rt.frame(1.0 / 60.0); }
         assert_eq!(rt.state.calls[0].qi, 1, "auto-advance after a key pick with nothing to read");
+    }
+
+    /// The tinted tab is the question on screen: its puck sits in that tab, and the next tab only gets a small arrow.
+    fn assert_tab_is_shown(rt: &rune::Runtime<Huddle>, settled: bool, what: &str) {
+        let u = &rt.state.calls[0];
+        assert!(rt.find("nudge").is_none(), "{what}: no second highlight");
+        if !settled { return; }
+        let want = if u.review { "step-review".to_string() } else { format!("step-{}", u.qi) };
+        assert_eq!(rt.find("rv-0").is_some(), u.review, "{what}: the shown page matches");
+        let (px, py) = rt.find("step-puck").expect("puck");
+        let [x, y, w, h] = rt.presented(&want).expect("chip").0;
+        assert!(px >= x && px <= x + w && py >= y && py <= y + h, "{what}: the highlight is on {want}, not elsewhere ({px},{py}) vs {x},{y},{w},{h}");
+    }
+
+    #[test]
+    fn the_highlighted_tab_is_always_the_question_shown() {
+        for size in [(720.0, 560.0), (1280.0, 800.0)] {
+            let mut rt = rt_sized(size);
+            rt.update(|s, _| { s.calls.clear(); s.sel = None; s.arrive(demo_requests().remove(0), None); });
+            for _ in 0..30 { rt.frame(1.0 / 60.0); }
+            // A click pick (Magic links, no preview) stays on Q1: only Q1's tab is lit, Q2 just gets an arrow.
+            let (x, y) = rt.find("opt-2").unwrap();
+            rt.pointer_move(x, y); rt.pointer_down(x, y); rt.pointer_up(x, y);
+            for f in 0..90 { rt.frame(1.0 / 60.0); assert_tab_is_shown(&rt, f > 20, "after a click pick"); }
+            assert_eq!(rt.state.calls[0].qi, 0);
+            assert!(rt.find("next-hint").is_some());
+                        key(&mut rt, Key::Right, Mods::default());
+            for f in 0..60 { rt.frame(1.0 / 60.0); assert_tab_is_shown(&rt, f > 25, "on Q2"); }
+            key(&mut rt, Key::Right, Mods::default());
+            for f in 0..60 { rt.frame(1.0 / 60.0); assert_tab_is_shown(&rt, f > 25, "on Review"); }
+            key(&mut rt, Key::Tab, Mods { shift: true, ..Mods::default() });
+            for f in 0..60 { rt.frame(1.0 / 60.0); assert_tab_is_shown(&rt, f > 25, "shift-Tab back to Q2"); }
+            key(&mut rt, Key::Left, Mods::default());
+            for f in 0..60 { rt.frame(1.0 / 60.0); assert_tab_is_shown(&rt, f > 25, "left to Q1"); }
+            // A key pick with nothing to read advances after its delay; every frame on the way agrees.
+            rt.update(|s, _| { s.calls[0].call.clear(0); });
+            key(&mut rt, Key::Text("3".into()), Mods::default());
+            let mut last = rt.state.calls[0].qi;
+            let mut since = 0;
+            for _ in 0..90 {
+                rt.frame(1.0 / 60.0);
+                let q = rt.state.calls[0].qi;
+                if q != last { last = q; since = 0; } else { since += 1; }
+                assert_tab_is_shown(&rt, since > 25, "during the auto-advance delay");
+            }
+            assert_eq!(rt.state.calls[0].qi, 1);
+            // Clicking a tab shows that question and lights that tab.
+            let (x, y) = rt.find("step-0").unwrap();
+            rt.pointer_move(x, y); rt.pointer_down(x, y); rt.pointer_up(x, y);
+            for f in 0..60 { rt.frame(1.0 / 60.0); assert_tab_is_shown(&rt, f > 25, "after clicking Q1's tab"); }
+            assert_eq!(rt.state.calls[0].qi, 0);
+        }
     }
 
     #[test]
