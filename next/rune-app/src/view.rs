@@ -26,11 +26,12 @@ pub fn view(s: &Huddle, cx: &mut Cx<Huddle>) -> El {
             let side = if show_rail { 252.0 } else { 0.0 } + if s.chat_open { 384.0 } else { 0.0 };
             // Preview beside the options only when the sheet has room for both.
             // 0: cramped (< 560 pt), 1: options only, 2: room for the preview beside them.
-            let room = cx.window_layout_with("root", move |r| { let w = r[2] - side; if w >= 760.0 { 2u8 } else if w >= 560.0 { 1 } else { 0 } }).unwrap_or(2);
+            let (room, avail) = cx.window_layout_with("root", move |r| { let w = r[2] - side; (if w >= 760.0 { 2u8 } else if w >= 560.0 { 1 } else { 0 }, w) }).unwrap_or((2, 900.0));
             let wide = room == 2;
             if show_rail { r = r.child(rail(s, &l, &k)); }
             r = r.child(sheet(s, u, &l, &k, wide, room == 0));
             if s.chat_open { r = r.child(chat(s, u, &l, &k, &mut layer, room == 0)); }
+            if room < 2 && let Some(p) = hover_preview(u, &l, &k, (avail - if room == 0 { 64.0 } else { 100.0 }).clamp(240.0, 640.0)) { layer.push(p); }
             r
         }
     };
@@ -311,7 +312,7 @@ fn stepper(s: &Huddle, u: &Ui, l: &Look) -> El {
         let flagged = u.call.q[i].flagged;
         let mut c = row().key(format!("step-{i}")).h(30.0).px(10.0).gap(7.0).center_y().radius(15.0).cursor(Cursor::Pointer)
             .role("tab").label(u.call.header(i)).checked(cur).hover(l.ink.alpha(0.04)).press_scale(0.96)
-            .on_press(move |s: &mut Huddle| { s.nudge = None; if let Some(u) = s.ui_mut(id) { u.qi = i; u.review = false; } });
+            .on_press(move |s: &mut Huddle| { s.nudge = None; if let Some(u) = s.ui_mut(id) { u.qi = i; u.review = false; u.hover = None; } });
         if cur {
             c = c.child(el().key("step-puck").matched(format!("step-puck-{id}").as_str()).matched_in_place().matched_motion(look::PICK)
                 .absolute(0.0, 0.0).w_full().h_full().radius(15.0).fill(l.ink.alpha(if l.dark { 0.10 } else { 0.07 })));
@@ -368,7 +369,7 @@ fn review(u: &Ui, l: &Look) -> El {
         let mut row_ = row().key(format!("rv-{i}")).w_full().px(14.0).py(12.0).gap(14.0).items_center().radius(12.0)
             .border(1.0, l.line_soft).cursor(Cursor::Pointer).role("button").label(format!("Change {}", u.call.header(i)))
             .hover(l.ink.alpha(0.035)).press_scale(0.985)
-            .on_press(move |s: &mut Huddle| if let Some(u) = s.ui_mut(id) { u.qi = i; u.review = false; })
+            .on_press(move |s: &mut Huddle| if let Some(u) = s.ui_mut(id) { u.qi = i; u.review = false; u.hover = None; })
             .child(row().size(22.0, 22.0).radius(11.0).center().fill(if tint == l.ink { l.green } else { l.ink.alpha(0.06) })
                 .child(if tint == l.ink { icon(&look::CHECK, 12.0).color(l.card) } else { ink(format!("{}", i + 1), look::nums(10.5, 650.0), l.ink3) }));
         let mut body = col().grow(1.0).shrink().min_w(0.0).gap(3.0)
@@ -392,8 +393,8 @@ fn question(u: &Ui, qi: usize, l: &Look, k: &Kit, wide: bool) -> El {
     let head = col().gap(6.0)
         .child(ticked(&q.question, QUESTION, l.ink, l).wrap())
         .child(sub.child(ink(hint, TINY, l.ink3)));
-    let beside = u.call_has_preview() && wide;
-    let opts = options(u, qi, l, k, !beside);
+    let beside = u.any_preview(qi) && wide;
+    let opts = options(u, qi, l, k, beside);
     let below = drawer(u, qi, l, k);
     let left = col().grow(1.0).shrink().min_w(0.0).gap(14.0).child(opts).child(below);
     let body = if beside {
@@ -408,7 +409,8 @@ fn question(u: &Ui, qi: usize, l: &Look, k: &Kit, wide: bool) -> El {
         .child(head).child(body)
 }
 
-fn options(u: &Ui, qi: usize, l: &Look, k: &Kit, inline_preview: bool) -> El {
+fn options(u: &Ui, qi: usize, l: &Look, k: &Kit, wide: bool) -> El {
+    let inline_preview = !wide;
     let id = u.id;
     let q = &u.call.request.questions[qi];
     let multi = u.call.multi(qi);
@@ -416,7 +418,7 @@ fn options(u: &Ui, qi: usize, l: &Look, k: &Kit, inline_preview: bool) -> El {
     let sugg = u.suggested(qi).map(|p| p.options.clone()).unwrap_or_default();
     let live = u.call.live();
     let n = q.options.len();
-    let mut c = col().key(format!("opts-{id}-{qi}")).w_full().gap(8.0)
+    let mut c = col().key(format!("opts-{id}-{qi}")).w_full().gap(6.0)
         .role(if multi { "group" } else { "radiogroup" }).label(q.question.clone());
     for oi in 0..=n {
         let other = oi == n;
@@ -424,11 +426,17 @@ fn options(u: &Ui, qi: usize, l: &Look, k: &Kit, inline_preview: bool) -> El {
         let focus = u.focus[qi] == oi;
         let (label, desc) = if other { ("Something else".to_string(), Some("Write your own answer".to_string())) }
                             else { (q.options[oi].label.clone(), q.options[oi].description.clone().filter(|d| !d.is_empty())) };
-        let mut card = row().key(format!("opt-{oi}")).w_full().px(14.0).py(13.0).gap(14.0).items_start().radius(14.0)
+        let mut card = row().key(format!("opt-{oi}")).w_full().px(14.0).py(11.0).gap(12.0).items_start().radius(14.0)
             .role(if multi { "checkbox" } else { "radio" }).label(label.clone()).checked(on).focusable(true)
             .cursor(Cursor::Pointer).hover(l.ink.alpha(0.035)).press_scale(0.985).motion(look::PICK)
             .on_press_tx(move |s: &mut Huddle, tx: &mut Tx| s.pick(id, qi, oi, tx))
-            .on_hover_change(move |s: &mut Huddle, h: bool, _tx: &mut Tx| if h && let Some(u) = s.ui_mut(id) { u.focus[qi] = oi; });
+            .on_hover_change(move |s: &mut Huddle, h: bool, _tx: &mut Tx| if let Some(u) = s.ui_mut(id) {
+                if h {
+                    u.hover = Some((qi, oi));
+                    // Beside the options the preview pane follows the pointer; it moves nothing, so it may.
+                    if wide { u.focus[qi] = oi; }
+                } else if u.hover == Some((qi, oi)) { u.hover = None; }
+            });
         if !on {
             // Focus is a ring only; tint and a filled check belong to selection.
             card = card.fill(l.card).border(if focus { 2.0 } else { 1.0 }, if focus { l.accent.alpha(0.45) } else { l.line_soft })
@@ -458,7 +466,8 @@ fn options(u: &Ui, qi: usize, l: &Look, k: &Kit, inline_preview: bool) -> El {
                 .child(if label.ends_with("(Recommended)") {
                     row().key("rec").h(20.0).px(7.0).center().radius(10.0).border(1.0, l.line).child(ink("Recommended", look::ui(11.0, 600.0), l.ink3))
                 } else { el() })
-                .child(if sugg.contains(&oi) && !other { suggested_tag(l) } else { el() }));
+                .child(if sugg.contains(&oi) && !other { suggested_tag(l) } else { el() })
+                .child(if inline_preview && !other && has_preview(q, oi) { ink("Preview", TINY, l.ink3).key("has-preview") } else { el() }));
         if let Some(d) = desc { texts = texts.child(ticked(&d, BODY, l.ink2, l).wrap()); }
         if other && on {
             texts = texts.child(
@@ -472,12 +481,30 @@ fn options(u: &Ui, qi: usize, l: &Look, k: &Kit, inline_preview: bool) -> El {
         card = card.child(mark).child(texts);
         if !live { card = card.opacity(0.6); }
         c = c.child(card);
-        if inline_preview && focus && u.preview(qi).is_some() {
+        if inline_preview && focus && u.deliberate[qi] && !other && has_preview(q, oi) {
             c = c.child(row().key(format!("inline-pv-{oi}")).w_full().child(preview(u, qi, l, k, false))
                 .transition(Transition::offset(0.0, -8.0).combined(Transition::opacity())).motion(look::GLIDE));
         }
     }
     c
+}
+
+fn has_preview(q: &huddle_core::wire::Question, oi: usize) -> bool {
+    q.options.get(oi).and_then(|o| o.preview.as_deref()).is_some_and(|p| !p.trim().is_empty())
+}
+
+/// The preview of the option under the pointer, floating under its row. It is inert (the pointer
+/// goes through it to the rows below) and moves nothing, so hovering down a list never reflows it.
+fn hover_preview(u: &Ui, l: &Look, k: &Kit, width: f32) -> Option<El> {
+    let (qi, oi) = u.hover.filter(|h| h.0 == u.qi && !u.review)?;
+    let q = &u.call.request.questions[qi];
+    if !has_preview(q, oi) || (u.deliberate[qi] && u.focus[qi] == oi) { return None; }
+    let src = q.options[oi].preview.as_deref()?;
+    Some(col().key("hover-preview").w(width).max_h(240.0).padding(14.0).radius(14.0).fill(l.sunk).border(1.0, l.line)
+        .shadow(8.0, 28.0, l.shadow).clip_rounded(14.0).inert()
+        .anchored(format!("opt-{oi}"), rune::Side::Bottom, rune::Align::Start, 4.0)
+        .transition(Transition::offset(0.0, -6.0).combined(Transition::opacity())).motion(look::GLIDE)
+        .child(Markdown::new(src).wrap_code(true).render(&md_style(l, k))))
 }
 
 fn suggested_tag(l: &Look) -> El {
@@ -499,13 +526,11 @@ fn preview(u: &Ui, qi: usize, l: &Look, k: &Kit, beside: bool) -> El {
                 .render(&md_style(l, k))),
         None => col().key("pv-none").w_full().py(20.0).center().gap(4.0)
             .transition(Transition::blur_replace()).motion(look::GLIDE)
-            .child(ink(if u.any_preview(qi) { "No preview for this option" } else { "No previews for this question" }, look::ui(12.5, 560.0), l.ink3)),
+            .child(ink("No preview for this option", look::ui(12.5, 560.0), l.ink3)),
     };
     let c = col().key(format!("preview-{}-{qi}", u.id));
     let c = if beside { c.w_frac(0.46).shrink().min_w(260.0) } else { c.grow(1.0).shrink().min_w(0.0) };
-    let empty = !u.any_preview(qi);
-    c.max_h(520.0).radius(14.0).fill(if empty { Color::TRANSPARENT } else { l.sunk })
-        .border(1.0, if empty { l.line_soft.alpha(0.0) } else { l.line_soft }).padding(16.0).scroll(ScrollSpec::default()).scroll_edge_fade(16.0)
+    c.max_h(520.0).radius(14.0).fill(l.sunk).border(1.0, l.line_soft).padding(16.0).scroll(ScrollSpec::default()).scroll_edge_fade(16.0)
         .role("region").label("Preview").child(body)
 }
 

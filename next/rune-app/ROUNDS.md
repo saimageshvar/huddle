@@ -456,3 +456,28 @@ is taken. Screenshots: `shots/base/*-{light,dark}.png`, `shots/live-*.png`, `sho
   `huddle-send … 1` answered in the app, reply JSON checked (`kind: answer`, one pick, three
   explicit skips).
 - Final shots: `shots/final/{one,chat,idle,undo}-{light,dark}.png`.
+
+# Polish round
+
+## A: preview hover (popup-size window)
+
+- Saw: in a ~720 pt window the preview opened inline under a card on hover and never closed, because
+  hover set the keyboard focus and un-hover never cleared it; later options were pushed down away from
+  the pointer.
+- Changed: hover no longer touches focus when the preview is inline. The hovered option's preview floats
+  under (or over, when there is no room) its row as an inert, clipped popover: nothing reflows and the
+  pointer goes through it, so moving down the list never makes it jump. It closes on leave. An inline
+  preview now needs deliberate focus (Up/Down, a pick, or Apply suggestion); the default first-option
+  focus no longer opens one. Beside the options (wide) the pane still follows the pointer, since it
+  moves nothing. Test `hover_previews_float_and_close_without_moving_rows`.
+- Shots: `shots/polish/A-{on1,on2,off}.png` (720x560, script `scripts/hover.json`).
+
+## B: options without previews
+
+- Saw: a call with previews on any question kept an empty preview pane (with "No previews for this
+  question") on the questions that had none.
+- Changed: the pane exists only for a question whose options have previews; a question without them is a
+  plain compact list (tighter rows, 6 pt gaps). In the narrow layout an option that has a preview carries
+  a quiet "Preview" tag so the hover popover is discoverable. Test
+  `a_question_without_previews_has_no_preview_pane`.
+- Shots: `shots/polish/B-{ledger,multi}-{720,1280}.png`.

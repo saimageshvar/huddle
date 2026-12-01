@@ -19,6 +19,10 @@ pub struct Ui {
     pub qi: usize,
     /// Keyboard/preview focus per question: an option index, or `options.len()` for "Something else".
     pub focus: Vec<usize>,
+    /// Focus was set on purpose (keys or a pick), so its inline preview stays open; mere hover never opens one.
+    pub deliberate: Vec<bool>,
+    /// The option under the pointer: its preview floats over the list without moving anything.
+    pub hover: Option<(usize, usize)>,
     pub note: Vec<TextEdit>,
     pub other: Vec<TextEdit>,
     pub chat: Vec<TextEdit>,
@@ -36,7 +40,7 @@ impl Ui {
     fn new(id: u64, wire: Option<u64>, call: Call) -> Ui {
         let n = call.request.questions.len();
         let e = |n| (0..n).map(|_| TextEdit::new("")).collect::<Vec<_>>();
-        Ui { id, wire, call, qi: 0, focus: vec![0; n], note: e(n), other: e(n), chat: e(n), reason: e(n),
+        Ui { id, wire, call, qi: 0, focus: vec![0; n], deliberate: vec![false; n], hover: None, note: e(n), other: e(n), chat: e(n), reason: e(n),
              drawer: Drawer::None, unread: vec![false; n], seen: false, closed_at: None, review: false }
     }
     pub fn n(&self) -> usize { self.call.request.questions.len() }
@@ -181,6 +185,7 @@ impl Huddle {
         let Some(u) = self.ui_mut(id) else { return };
         if !u.call.live() { return; }
         u.focus[qi] = oi;
+        u.deliberate[qi] = true;
         let other = oi == u.call.other_index(qi);
         let was = u.call.answered(qi);
         u.call.select(qi, oi);
@@ -259,7 +264,8 @@ impl Huddle {
         if let Some(u) = self.ui_mut(id) {
             u.call.apply_pick(&p);
             u.qi = p.q;
-            if let Some(&o) = p.options.first() { u.focus[p.q] = o; }
+            u.hover = None;
+            if let Some(&o) = p.options.first() { u.focus[p.q] = o; u.deliberate[p.q] = true; }
         }
     }
 
@@ -418,6 +424,7 @@ impl Huddle {
             if n > 1 && u.review { u.review = false; u.qi = if d > 0 { 0 } else { (n - 1) as usize }; }
             else if n > 1 && d > 0 && u.qi as isize == n - 1 { u.review = true; }
             else { u.qi = ((u.qi as isize + d).rem_euclid(n)) as usize; }
+            u.hover = None;
             if chat { let q = u.qi; u.unread[q] = false; }
         }
     }
@@ -535,7 +542,7 @@ pub fn on_key(s: &mut Huddle, e: &KeyEvent, tx: &mut Tx) -> bool {
     if u.review {
         // On the review page a number opens that question to change it.
         if let Key::Text(t) = &e.key && let Some(d) = t.parse::<usize>().ok().filter(|d| (1..=u.n()).contains(d)) {
-            if let Some(u) = s.cur_mut() { u.qi = d - 1; u.review = false; }
+            if let Some(u) = s.cur_mut() { u.qi = d - 1; u.review = false; u.hover = None; }
             return true;
         }
         // Return on the page that says "Before you send" sends.
@@ -562,6 +569,7 @@ pub fn on_key(s: &mut Huddle, e: &KeyEvent, tx: &mut Tx) -> bool {
             if let Some(u) = s.cur_mut() {
                 let f = u.focus[qi] as isize + if e.key == Key::Up { -1 } else { 1 };
                 u.focus[qi] = f.clamp(0, n_opts as isize) as usize;
+                u.deliberate[qi] = true;
             }
         }
         Key::Left => s.go_q(-1),

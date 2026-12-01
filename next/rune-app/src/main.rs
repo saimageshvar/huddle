@@ -92,9 +92,10 @@ mod tests {
     use rune::{Env, Key, KeyEvent, Mods};
     use std::sync::{Mutex, mpsc};
 
-    fn rt() -> rune::Runtime<Huddle> {
-        let spec = AppSpec::<Huddle> { on_key: Some(state::on_key), poll: Some(state::poll), ..AppSpec::new("Huddle", (1080.0, 720.0), || Huddle::new(Mode::Demo, Prefs::default()), view::view) };
-        let mut rt = App::new(spec).headless_runtime((1080.0, 720.0), Env::new(false, 1.0));
+    fn rt() -> rune::Runtime<Huddle> { rt_sized((1080.0, 720.0)) }
+    fn rt_sized(size: (f32, f32)) -> rune::Runtime<Huddle> {
+        let spec = AppSpec::<Huddle> { on_key: Some(state::on_key), poll: Some(state::poll), ..AppSpec::new("Huddle", size, || Huddle::new(Mode::Demo, Prefs::default()), view::view) };
+        let mut rt = App::new(spec).headless_runtime(size, Env::new(false, 1.0));
         rt.frame(0.0);
         rt
     }
@@ -414,5 +415,32 @@ mod tests {
         key(&mut rt, Key::Text("3".into()), Mods::default());
         for _ in 0..50 { rt.frame(1.0 / 60.0); }
         assert_eq!(rt.state.calls[0].qi, 1, "auto-advance after a key pick with nothing to read");
+    }
+
+    #[test]
+    fn hover_previews_float_and_close_without_moving_rows() {
+        let mut rt = rt_sized((720.0, 560.0));
+        rt.update(|s, _| { s.calls.clear(); s.sel = None; s.arrive(demo_requests().remove(0), None); });
+        for _ in 0..30 { rt.frame(1.0 / 60.0); }
+        let before = rt.find("opt-2").unwrap();
+        let (x, y) = rt.find("opt-1").unwrap();
+        rt.pointer_move(x, y); for _ in 0..30 { rt.frame(1.0 / 60.0); }
+        assert_eq!(rt.state.calls[0].hover, Some((0, 1)));
+        assert!(rt.find("hover-preview").is_some(), "the hovered option's preview floats");
+        assert_eq!(rt.find("opt-2").unwrap(), before, "nothing below moves");
+        rt.pointer_move(5.0, 5.0); for _ in 0..30 { rt.frame(1.0 / 60.0); }
+        assert!(rt.state.calls[0].hover.is_none() && rt.find("hover-preview").is_none(), "leaving closes it");
+        assert!(rt.find("inline-pv-1").is_none());
+        key(&mut rt, Key::Down, Mods::default());
+        for _ in 0..30 { rt.frame(1.0 / 60.0); }
+        assert!(rt.find("inline-pv-1").is_some(), "keyboard focus keeps its inline preview");
+    }
+
+    #[test]
+    fn a_question_without_previews_has_no_preview_pane() {
+        let mut rt = rt();
+        rt.update(|s, _| { s.calls.clear(); s.sel = None; s.arrive(demo_requests().remove(2), None); s.calls[0].call.request.questions[0].options.iter_mut().for_each(|o| o.preview = None); });
+        for _ in 0..30 { rt.frame(1.0 / 60.0); }
+        assert!(rt.find("opt-1").is_some() && rt.find("pv-none").is_none() && rt.find("preview-1-0").is_none() && rt.find("has-preview").is_none());
     }
 }
