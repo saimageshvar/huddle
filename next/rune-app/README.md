@@ -29,7 +29,7 @@ Then, in the window:
 
 1. Press `1`–`9` to pick an option (`o` picks Something else and focuses its field), or click a card.
 2. Press `→` or `Tab` to move to the next question, `⌘1`–`⌘9` to jump between calls in the inbox.
-3. Press `/` to open the discussion and ask the side assistant (`claude -p`). If its reply ends with
+3. The discussion is always open on the right. Press `/` to jump to its box and ask the side assistant (`claude -p`). If its reply ends with
    a pick, you get an **Apply suggestion** button and the option is tagged **Suggested**.
 4. Press `n` for a note. **Draft from discussion** asks the assistant to write it.
 5. With several questions, `→` past the last one opens **Review**: every answer, note and
@@ -70,12 +70,12 @@ While neither app runs, the hook falls back to Claude Code's own question dialog
 | `1`–`9` | Pick an option (the last number is Something else); on Review, open that question |
 | `↑` `↓` | Move the preview focus · `Space` / `↵` picks it (on Review, `↵` sends) |
 | `←` `→` `Tab` | Previous or next question |
-| `o` `n` `/` | Something else · note · discuss |
+| `o` `n` `/` | Something else · note · jump to the discussion box |
 | `⌘↵` / `⌘⇧↵` | Submit / send back (also from inside text fields) |
 | `⌘1`–`⌘9`, `⌘[` `⌘]` | Jump to a call, previous / next call |
 | `⌘Z` | Undo a send during its 5 s grace |
 | `?` | Keyboard cheat sheet |
-| `Esc` | Leave a text field, then close the drawer, then the discussion |
+| `Esc` | Leave a text field, then close the open drawer |
 
 Bare keys are dead while a text field has focus. The **Call** and **View** menus list the same
 actions with their shortcuts.
@@ -103,8 +103,9 @@ becomes Apply suggestion. `cargo test -- --ignored real_claude` does the same ag
 - Arrival signal: Dock badge with the waiting count, one bounce, window raised without taking
   key focus. The Dock icon's menu lists the waiting calls; pick one to open it.
 - Idle CPU ≈ 1 % with nine waiting calls (`ambient_fps(24)`, no endless loops).
-- Width-aware: preview beside the options from 760 pt, inline under the focused card below that,
-  compact sheet under 560 pt.
+- Width-aware: the discussion (280–400 pt, 30 % of the window) is always open; the inbox rail shrinks to a
+  strip below 1000 pt; the preview sits beside the options once the sheet is 720 pt, otherwise it floats on hover
+  and opens inline under the keyboard-focused option; compact sheet under 560 pt. Minimum window 720 x 480.
 
 ## Known gaps
 

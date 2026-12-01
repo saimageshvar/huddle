@@ -45,7 +45,7 @@ fn menus() -> Vec<MenuItem<Huddle>> {
         item("Add a Note  n", None, "Call", |s, tx| {
             if let Some(u) = s.cur_mut().filter(|u| !u.review) { let qi = u.qi; u.drawer = state::Drawer::Note; u.note[qi].focused = true; tx.scroll_into_view("drawer-note"); }
         }),
-        item("Discuss", Some("cmd+slash"), "View", |s, _| s.chat_open = !s.chat_open),
+        item("Focus Discussion", Some("cmd+slash"), "View", |s, _| s.focus_chat()),
         item("Keyboard Shortcuts", Some("shift+slash"), "View", |s, _| s.help_open = !s.help_open),
         item("Huddle Keyboard Shortcuts", None, "Help", |s, _| s.help_open = true),
     ]
@@ -58,7 +58,7 @@ fn main() {
         families: rune_theme_opencode::FAMILIES,
         poll: Some(state::poll),
         on_key: Some(state::on_key),
-        min_size: Some((640.0, 460.0)),
+        min_size: Some((720.0, 480.0)),
         ..AppSpec::new("Huddle", (1080.0, 720.0), init, view::view)
     };
     // Unsteered motion (idle breathing, streaming growth) paces at 24 Hz; input-driven springs keep full rate.
@@ -202,7 +202,7 @@ mod tests {
         });
         rt.frame(0.0);
         key(&mut rt, Key::Text("/".into()), Mods::default());
-        assert!(rt.state.chat_open && rt.state.typing());
+        assert!(rt.state.typing());
         rt.key(KeyEvent { key: Key::Text("which?".into()), mods: Mods::default() }); rt.frame(1.0 / 60.0);
         key(&mut rt, Key::Enter, Mods::default());
         let id = rt.state.calls[0].id;
@@ -410,7 +410,7 @@ mod tests {
         // A key pick of an option without a preview, on a fresh question, moves on by itself.
         key(&mut rt, Key::Right, Mods::default());
         let req = demo_requests().remove(0);
-        rt.update(move |s, _| { s.calls.clear(); s.sel = None; s.chat_open = false; s.arrive(req, None); });
+        rt.update(move |s, _| { s.calls.clear(); s.sel = None; s.arrive(req, None); });
         rt.frame(0.0);
         key(&mut rt, Key::Text("3".into()), Mods::default());
         for _ in 0..50 { rt.frame(1.0 / 60.0); }
@@ -442,5 +442,19 @@ mod tests {
         rt.update(|s, _| { s.calls.clear(); s.sel = None; s.arrive(demo_requests().remove(2), None); s.calls[0].call.request.questions[0].options.iter_mut().for_each(|o| o.preview = None); });
         for _ in 0..30 { rt.frame(1.0 / 60.0); }
         assert!(rt.find("opt-1").is_some() && rt.find("pv-none").is_none() && rt.find("preview-1-0").is_none() && rt.find("has-preview").is_none());
+    }
+
+    #[test]
+    fn the_discussion_is_always_open_even_in_a_popup_window() {
+        for size in [(720.0, 560.0), (1280.0, 800.0)] {
+            let mut rt = rt_sized(size);
+            rt.update(|s, _| s.arrive(demo_requests().remove(0), None));
+            for _ in 0..30 { rt.frame(1.0 / 60.0); }
+            assert!(rt.find("chat").is_some() && rt.find("field-chat-1-0").is_some(), "chat visible at {size:?}");
+            assert!(rt.find("discuss-toggle").is_none() && rt.find("chat-close").is_none());
+            key(&mut rt, Key::Escape, Mods::default());
+            key(&mut rt, Key::Command('/'), Mods { cmd: true, ..Mods::default() });
+            assert!(rt.state.typing() && rt.find("chat").is_some(), "cmd+/ focuses the box and never closes it");
+        }
     }
 }

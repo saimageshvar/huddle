@@ -94,7 +94,6 @@ pub struct Huddle {
     pub sel: Option<u64>,
     pub sent: Vec<Sent>,
     pub prefs: Prefs,
-    pub chat_open: bool,
     pub picker_open: bool,
     pub toast: Option<Toast>,
     pub handle: Option<AppHandle<Huddle>>,
@@ -124,7 +123,7 @@ pub struct Huddle {
 
 impl Huddle {
     pub fn new(mode: Mode, prefs: Prefs) -> Huddle {
-        Huddle { mode, calls: Vec::new(), sel: None, sent: Vec::new(), prefs, chat_open: false, picker_open: false,
+        Huddle { mode, calls: Vec::new(), sel: None, sent: Vec::new(), prefs, picker_open: false,
                  toast: None, handle: None, socket: huddle_core::socket_path(mode == Mode::Live, "rune").display().to_string(),
                  listen_err: None, scratch: TextEdit::new(""), filter: TextEdit::new(""), clock: 0.0, last_tick: 0.0, icon: false, pending: None, help_open: false, persist: false, open_sent: None, inject_at: None, skip_armed: None, advance_at: None, nudge: None, next_id: 1 }
     }
@@ -181,7 +180,6 @@ impl Huddle {
 
     /// `by_key`: a number key, Space or Return picked it (only those may move on by themselves).
     pub fn pick_with(&mut self, id: u64, qi: usize, oi: usize, by_key: bool, tx: &mut Tx) {
-        let chat = self.chat_open;
         let Some(u) = self.ui_mut(id) else { return };
         if !u.call.live() { return; }
         u.focus[qi] = oi;
@@ -194,7 +192,7 @@ impl Huddle {
         // to read or a discussion open; otherwise the next stepper chip is nudged instead.
         if !other && !was && !u.call.multi(qi) && u.n() > 1 {
             let has_preview = u.call.request.questions[qi].options[oi].preview.as_deref().is_some_and(|p| !p.trim().is_empty());
-            if by_key && !has_preview && !chat { self.advance_at = Some((id, qi, self.clock + 0.55)); }
+            if by_key && !has_preview { self.advance_at = Some((id, qi, self.clock + 0.55)); }
             else { self.nudge = Some((id, qi + 1)); }
         }
     }
@@ -206,7 +204,7 @@ impl Huddle {
     }
 
     pub fn agent_event(&mut self, id: u64, req: u64, ev: AgentEvent, tx: &mut Tx) {
-        let open = self.chat_open && self.sel == Some(id);
+        let open = self.sel == Some(id);
         let cur_q = self.cur().map(|u| u.qi);
         // A call in its undo grace still hears its assistant, so Undo brings back a finished reply.
         let u = match self.calls.iter_mut().find(|u| u.id == id) {
@@ -305,7 +303,6 @@ impl Huddle {
         let Some(index) = self.calls.iter().position(|u| u.id == id) else { return };
         let ui = self.calls.remove(index);
         if self.sel == Some(id) { self.sel = self.calls.get(index).or(self.calls.last()).map(|u| u.id); self.rest_fields(); }
-        if self.calls.is_empty() { self.chat_open = false; }
         // The sheet folds into the pill now; the reply goes out when the grace period ends.
         // Too close to the deadline for an undo window: the reply leaves at once.
         let tight = ui.call.remaining_secs() <= GRACE as i64 + 2;
@@ -380,7 +377,6 @@ impl Huddle {
                 self.rest_fields();
             }
         }
-        if self.calls.is_empty() { self.chat_open = false; }
         self.signal_dock();
     }
 
@@ -417,7 +413,6 @@ impl Huddle {
 
     pub fn go_q(&mut self, d: isize) {
         self.nudge = None;
-        let chat = self.chat_open;
         if let Some(u) = self.cur_mut() {
             let n = u.n() as isize;
             // Multi-question calls end in a review page: … → last question → review → first.
@@ -425,7 +420,8 @@ impl Huddle {
             else if n > 1 && d > 0 && u.qi as isize == n - 1 { u.review = true; }
             else { u.qi = ((u.qi as isize + d).rem_euclid(n)) as usize; }
             u.hover = None;
-            if chat { let q = u.qi; u.unread[q] = false; }
+            let q = u.qi;
+            u.unread[q] = false;
         }
     }
 
@@ -458,7 +454,7 @@ impl Huddle {
         // Only a field on screen counts: a drawer or panel closed under a focused field must not leave the keys dead.
         let on = |v: &Vec<TextEdit>, shown: bool| shown && v.iter().any(|e| e.focused);
         self.filter.focused || self.calls.iter().filter(|u| Some(u.id) == self.sel).any(|u|
-            on(&u.other, true) || on(&u.chat, self.chat_open) || on(&u.note, u.drawer == Drawer::Note) || on(&u.reason, u.drawer == Drawer::Back))
+            on(&u.other, true) || on(&u.chat, true) || on(&u.note, u.drawer == Drawer::Note) || on(&u.reason, u.drawer == Drawer::Back))
     }
 }
 
@@ -504,6 +500,11 @@ pub fn poll(s: &mut Huddle, t: f64, tx: &mut Tx) -> bool {
 
 
 impl Huddle {
+    /// The side chat is always open: this just puts the caret in its box.
+    pub fn focus_chat(&mut self) {
+        if let Some(u) = self.cur_mut() { let q = u.qi; u.unread[q] = false; u.chat[q].focused = true; }
+    }
+
     pub fn step_call(&mut self, d: isize) {
         if self.calls.is_empty() { return; }
         let i = self.calls.iter().position(|u| Some(u.id) == self.sel).unwrap_or(0) as isize;
@@ -522,7 +523,7 @@ pub fn on_key(s: &mut Huddle, e: &KeyEvent, tx: &mut Tx) -> bool {
             if let Some(id) = s.calls.iter().filter(|u| s.matches_filter(u)).nth(n.wrapping_sub(1)).map(|u| u.id) { s.select_call(id); }
             return true;
         }
-        Key::Command('/') | Key::Command('j') => { s.chat_open = !s.chat_open; return true; }
+        Key::Command('/') | Key::Command('j') => { s.focus_chat(); return true; }
         Key::Command('f') if s.calls.len() >= FILTER_FROM => { s.filter.focused = true; return true; }
         Key::Command(c @ ('[' | ']')) if !s.calls.is_empty() => { s.step_call(if *c == ']' { 1 } else { -1 }); return true; }
         Key::Command('z') if s.pending.is_some() => { s.undo(tx); return true; }
@@ -531,7 +532,6 @@ pub fn on_key(s: &mut Huddle, e: &KeyEvent, tx: &mut Tx) -> bool {
             if s.picker_open { s.picker_open = false; return true; }
             if s.help_open { s.help_open = false; return true; }
             if let Some(u) = s.cur_mut() { if u.drawer != Drawer::None { u.drawer = Drawer::None; return true; } }
-            if s.chat_open { s.chat_open = false; return true; }
             return false;
         }
         _ => {}
@@ -562,7 +562,7 @@ pub fn on_key(s: &mut Huddle, e: &KeyEvent, tx: &mut Tx) -> bool {
                 if let Some(u) = s.cur_mut() { u.drawer = Drawer::Note; u.note[qi].focused = true; }
                 tx.scroll_into_view("drawer-note");
             }
-            "/" => { s.chat_open = true; if let Some(u) = s.cur_mut() { u.unread[qi] = false; u.chat[qi].focused = true; } }
+            "/" => s.focus_chat(),
             _ => return false,
         },
         Key::Up | Key::Down => {
@@ -630,7 +630,6 @@ pub static SCENES: &[(&str, fn(&mut Huddle))] = &[
     }),
     ("chat", |s| {
         s.calls.truncate(1);
-        s.chat_open = true;
         let u = &mut s.calls[0];
         u.call.select(0, 1);
         u.focus[0] = 1;
@@ -645,7 +644,6 @@ pub static SCENES: &[(&str, fn(&mut Huddle))] = &[
     }),
     ("tool", |s| {
         s.calls.truncate(1);
-        s.chat_open = true;
         let u = &mut s.calls[0];
         u.call.threads[0].push(msg(true, "What did the agent already try?", false));
         let mut live = msg(false, "", true);

@@ -481,3 +481,17 @@ is taken. Screenshots: `shots/base/*-{light,dark}.png`, `shots/live-*.png`, `sho
   a quiet "Preview" tag so the hover popover is discoverable. Test
   `a_question_without_previews_has_no_preview_pane`.
 - Shots: `shots/polish/B-{ledger,multi}-{720,1280}.png`.
+
+## C: discussion always open
+
+- Saw: the discussion toggled open and shut (titlebar button, `/` toggle, close button, Esc), so by default
+  the answer sheet had the whole window and the chat was an afterthought.
+- Changed: no `chat_open` state, toggle, close button or Discuss titlebar button. The side chat is part of
+  every call's layout; `/` and ⌘/ (menu "Focus Discussion") put the caret in its box, Esc only leaves a field
+  or closes a drawer. Its width is 30 % of the window, 280–400 pt. Below 1000 pt the inbox rail becomes a
+  76 pt strip (ring, answered count, tooltip with the name) so the sheet keeps room at 720 pt; below 720 pt
+  of window the sheet is the existing compact layout. Minimum window is now 720 x 480. Auto-advance after a
+  key pick no longer waits for a closed chat (it is never closed). Empty state: a spark badge, what the
+  assistant knows, and the three starter prompts. The idle screen (no call selected) has no chat: there is
+  nothing to discuss. Test `the_discussion_is_always_open_even_in_a_popup_window`.
+- Shots: `shots/polish/C-{one,multi,chat}-{720,1280}.png`.

@@ -8,6 +8,9 @@ use rune::{Color, Cursor, Cx, El, Icon, LoopSpec, ScrollSpec, Shape, Transition,
 use rune_kit::{Kit, Markdown, TextArea, TextInput};
 use std::time::SystemTime;
 
+const RAIL_FULL_FROM: f32 = 1000.0;
+const RAIL_COMPACT: f32 = 76.0;
+
 pub fn view(s: &Huddle, cx: &mut Cx<Huddle>) -> El {
     if s.icon { return app_icon(); }
     let l = Look::new(cx.system_dark());
@@ -23,14 +26,19 @@ pub fn view(s: &Huddle, cx: &mut Cx<Huddle>) -> El {
                 .transition(Transition::opacity()).transition_motion(rune::Curve::tween(0.32, rune::Easing::EASE_IN), rune::Curve::tween(0.12, rune::Easing::EASE_OUT));
             // The rail stays once there is history, so the layout doesn't jump as the queue drains to one.
             let show_rail = s.calls.len() > 1 || !s.sent.is_empty();
-            let side = if show_rail { 252.0 } else { 0.0 } + if s.chat_open { 384.0 } else { 0.0 };
-            // Preview beside the options only when the sheet has room for both.
+            // Rail, sheet and the always-open discussion share the window: the rail shrinks to a strip and the
+            // discussion to its minimum as it narrows, and the sheet takes what is left.
+            let metrics = move |w: f32| (if !show_rail { 0.0 } else if w < RAIL_FULL_FROM { RAIL_COMPACT } else { 252.0 }, (w * 0.30).clamp(280.0, 400.0));
             // 0: cramped (< 560 pt), 1: options only, 2: room for the preview beside them.
-            let (room, avail) = cx.window_layout_with("root", move |r| { let w = r[2] - side; (if w >= 760.0 { 2u8 } else if w >= 560.0 { 1 } else { 0 }, w) }).unwrap_or((2, 900.0));
+            let (room, avail, rail_w, chat_w) = cx.window_layout_with("root", move |r| {
+                let (rw, cw) = metrics(r[2]);
+                let w = r[2] - rw - cw - 36.0;
+                (if w >= 720.0 { 2u8 } else if w >= 560.0 { 1 } else { 0 }, w, rw, cw)
+            }).unwrap_or((2, 700.0, 252.0, 340.0));
             let wide = room == 2;
-            if show_rail { r = r.child(rail(s, &l, &k)); }
+            if show_rail { r = r.child(rail(s, &l, &k, rail_w < 100.0)); }
             r = r.child(sheet(s, u, &l, &k, wide, room == 0));
-            if s.chat_open { r = r.child(chat(s, u, &l, &k, &mut layer, room == 0)); }
+            r = r.child(chat(s, u, &l, &k, &mut layer, chat_w));
             if room < 2 && let Some(p) = hover_preview(u, &l, &k, (avail - if room == 0 { 64.0 } else { 100.0 }).clamp(240.0, 640.0)) { layer.push(p); }
             r
         }
@@ -156,24 +164,12 @@ fn titlebar(s: &Huddle, l: &Look, inset: f32) -> El {
     r = r.child(row().key("help-toggle").size(24.0, 24.0).radius(12.0).border(1.0, l.line).center().cursor(Cursor::Pointer).role("button").label("Keyboard shortcuts")
         .hover(l.ink.alpha(0.06)).press_scale(0.92).on_press(|s: &mut Huddle| s.help_open = !s.help_open)
         .child(ink("?", look::ui(13.0, 650.0), l.ink3)));
-    if s.cur().is_some() {
-        let on = s.chat_open;
-        let unread = s.cur().is_some_and(|u| u.unread.iter().any(|&x| x));
-        let mut b = row().key("discuss-toggle").h(28.0).px(10.0).gap(7.0).center_y().radius(8.0).cursor(Cursor::Pointer)
-            .role("button").label("Discuss").checked(on)
-            .fill(if on { l.accent_soft } else { Color::TRANSPARENT }).hover(l.ink.alpha(0.05)).press_scale(0.96)
-            .on_press(|s: &mut Huddle| { s.chat_open = !s.chat_open; if let Some(u) = s.cur_mut() { let q = u.qi; u.unread[q] = false; } })
-            .child(icon(&look::CHAT, 14.0).color(if on { l.accent_ink } else { l.ink2 }))
-            .child(ink("Discuss", look::ui(12.5, 560.0), if on { l.accent_ink } else { l.ink2 }));
-        if unread { b = b.child(el().key("unread").size(7.0, 7.0).radius(3.5).fill(l.accent).transition(Transition::scale(0.2))); }
-        r = r.child(b.child(keycap("/", l)));
-    }
     r
 }
 
 // ---------- inbox rail ----------
 
-fn rail(s: &Huddle, l: &Look, k: &Kit) -> El {
+fn rail(s: &Huddle, l: &Look, k: &Kit, compact: bool) -> El {
     let mut c = col().key("rail-list").w_full().px(10.0).gap(4.0);
     for (i, u) in s.calls.iter().enumerate().filter(|(_, u)| s.matches_filter(u)) {
         let sel = s.sel == Some(u.id);
@@ -198,6 +194,16 @@ fn rail(s: &Huddle, l: &Look, k: &Kit) -> El {
                 ink(format!("{} · {}", u.call.short_id(), u.call.request.branch), SMALL, l.ink3).truncate(),
             _ => ink(format!("{} · {}", u.call.repo(), u.call.request.branch), SMALL, l.ink3).truncate(),
         };
+        if compact {
+            // A strip: the countdown ring over the answered count; the name is in the tooltip.
+            card = card.help(format!("{}  ⌘{}", u.call.session_name(), i + 1)).child(col().w_full().items_center().gap(6.0)
+                .child(ring(if live { frac } else { 0.0 }, ring_color(l, secs), l.line, 20.0))
+                .child(row().h(18.0).px(6.0).radius(9.0).center().fill(l.ink.alpha(0.06))
+                    .child(ink(format!("{}/{}", u.call.answered_count(), u.n()), look::nums(10.5, 650.0), l.ink3)))
+                .child(if !u.seen && !sel { el().key("new-dot").size(7.0, 7.0).radius(3.5).fill(l.accent) } else { el() }));
+            c = c.child(card);
+            continue;
+        }
         card = card
             .child(col().pt(2.0).child(ring(if live { frac } else { 0.0 }, ring_color(l, secs), l.line, 18.0)))
             .child(col().grow(1.0).shrink().min_w(0.0).gap(2.0)
@@ -210,10 +216,10 @@ fn rail(s: &Huddle, l: &Look, k: &Kit) -> El {
                        else if u.call.threads.iter().any(|t| !t.is_empty()) { icon(&look::CHAT, 11.0).key("discussed").color(l.ink3) } else { el() }));
         c = c.child(card);
     }
-    let mut r = col().key("rail").w(252.0).h_full().min_h(0.0).pt(4.0)
+    let mut r = col().key("rail").w(if compact { RAIL_COMPACT } else { 252.0 }).h_full().min_h(0.0).pt(4.0)
         .transition(Transition::offset(-24.0, 0.0).combined(Transition::opacity())).motion(look::GLIDE)
-        .child(ink("Waiting", TINY, l.ink3).px(18.0).py(6.0));
-    if s.calls.len() >= crate::state::FILTER_FROM || !s.filter.text.is_empty() {
+        .child(if compact { el().h(8.0) } else { ink("Waiting", TINY, l.ink3).px(18.0).py(6.0) });
+    if !compact && s.calls.len() >= crate::state::FILTER_FROM || !s.filter.text.is_empty() {
         let shown = s.calls.iter().filter(|u| s.matches_filter(u)).count();
         r = r.child(col().key("filter").px(10.0).pb(6.0).gap(4.0)
             .transition(Transition::offset(0.0, -6.0).combined(Transition::opacity())).motion(look::GLIDE)
@@ -235,7 +241,7 @@ fn rail(s: &Huddle, l: &Look, k: &Kit) -> El {
     }
     r = r
         .child(col().key("rail-scroll").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).scroll_edge_fade(14.0).child(c));
-    if !s.sent.is_empty() {
+    if !compact && !s.sent.is_empty() {
         let mut f = col().key("rail-sent").w_full().px(10.0).pb(8.0).gap(2.0).child(ink("Sent", TINY, l.ink3).px(8.0).pt(10.0).pb(2.0));
         for x in s.sent.iter().take(3) { f = f.child(sent_row(s, x, l, true)); }
         r = r.child(f);
@@ -655,7 +661,7 @@ fn bottom_bar(u: &Ui, l: &Look, cramped: bool) -> El {
 
 // ---------- discussion ----------
 
-fn chat(s: &Huddle, u: &Ui, l: &Look, k: &Kit, layer: &mut Vec<El>, cramped: bool) -> El {
+fn chat(s: &Huddle, u: &Ui, l: &Look, k: &Kit, layer: &mut Vec<El>, width: f32) -> El {
     let id = u.id;
     let qi = u.qi;
     let th = &u.call.threads[qi];
@@ -719,11 +725,8 @@ fn chat(s: &Huddle, u: &Ui, l: &Look, k: &Kit, layer: &mut Vec<El>, cramped: boo
                 .on_press_tx(move |s: &mut Huddle, tx: &mut Tx| if let Some(u) = s.ui_mut(id) { tx.copy(thread_text(u, qi)); s.say("Conversation copied", "", true); })
                 .child(icon(&look::COPY, 13.0).color(l.ink3))
         })
-        .child(model_picker(s, l, layer))
-        .child(row().key("chat-close").size(26.0, 26.0).radius(7.0).center().cursor(Cursor::Pointer).role("button").label("Close discussion")
-            .hover(l.ink.alpha(0.06)).on_press(|s: &mut Huddle| s.chat_open = false).child(icon(&look::CLOSE, 13.0).color(l.ink3)));
-
-    col().key("chat").w(if cramped { 320.0 } else { 372.0 }).h_full().pb(0.0).mr(12.0).mb(12.0).radius(18.0).fill(l.rail).border(1.0, l.line_soft).clip_rounded(18.0)
+        .child(model_picker(s, l, layer));
+    col().key("chat").w(width).h_full().pb(0.0).mr(12.0).mb(12.0).radius(18.0).fill(l.rail).border(1.0, l.line_soft).clip_rounded(18.0)
         .transition(Transition::offset(24.0, 0.0).combined(Transition::opacity())).motion(look::GLIDE)
         .child(header).child(thread).child(quick).child(composer)
 }
@@ -738,9 +741,11 @@ fn thread_text(u: &Ui, qi: usize) -> String {
 fn empty_chat(u: &Ui, l: &Look) -> El {
     let id = u.id;
     let qi = u.qi;
-    let mut c = col().key("chat-empty").w_full().gap(10.0).pt(8.0)
-        .child(ink("Talk it through before you answer.", look::ui(14.0, 600.0), l.ink))
-        .child(ink("The assistant has read the agent's conversation and can recommend an option.", BODY, l.ink2).wrap());
+    let mut c = col().key("chat-empty").w_full().gap(10.0).pt(18.0)
+        .child(row().size(36.0, 36.0).radius(18.0).center().fill(l.accent_soft).mb(4.0).child(icon(&look::SPARK, 16.0).color(l.accent_ink)))
+        .child(ink("Talk it through before you answer.", look::ui(15.0, 620.0), l.ink).wrap())
+        .child(ink("The assistant has read the agent's conversation. Ask what the options mean, what it would pick, or what was already tried.", BODY, l.ink2).wrap())
+        .child(ink("Type below, or start with one of these.", SMALL, l.ink3).mt(4.0));
     for p in ["Which option do you recommend?", "What are the trade-offs?", "What did the agent already try?"] {
         c = c.child(row().key(format!("prompt-{p}")).px(12.0).py(8.0).radius(10.0).border(1.0, l.line).cursor(Cursor::Pointer)
             .hover(l.ink.alpha(0.04)).press_scale(0.98).role("button").label(p)
@@ -966,7 +971,7 @@ fn toast(s: &Huddle, t: &crate::state::Toast, l: &Look) -> El {
 fn help(l: &Look) -> El {
     let rows: &[(&str, &str)] = &[
         ("1 – 9", "Pick an option"), ("↑ ↓", "Move focus · Space picks"), ("← → Tab", "Previous / next question"),
-        ("o", "Something else"), ("n", "Add a note"), ("/", "Discuss with the assistant"),
+        ("o", "Something else"), ("n", "Add a note"), ("/", "Jump to the discussion box"),
         ("⌘↵", "Submit"), ("⌘⇧↵", "Send back"), ("⌘Z", "Undo a send (5 s)"), ("⌘1 – ⌘9", "Jump to a call"), ("⌘[  ⌘]", "Previous / next call"), ("⌘F", "Filter the inbox (6+ calls)"),
         ("Esc", "Leave a field, close a panel"), ("/note …", "In the discussion: draft a note"), ("?", "This sheet"),
     ];
