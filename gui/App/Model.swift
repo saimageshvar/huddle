@@ -45,7 +45,7 @@ final class CallModel: ObservableObject, Identifiable {
     let request: Request
     let arrival = Date()
     let deadline: Date
-    var alerted = false
+    var lastAlert: Date
     let fd: Int32
     @Published var state = CallState.pending
     @Published var q: [QState]
@@ -77,6 +77,7 @@ final class CallModel: ObservableObject, Identifiable {
         self.request = request
         self.fd = fd
         deadline = Date(timeIntervalSince1970: TimeInterval(request.deadline))
+        lastAlert = arrival
         q = Array(repeating: QState(), count: request.questions.count)
         threads = Array(repeating: [], count: request.questions.count)
     }
@@ -338,6 +339,7 @@ final class Store: ObservableObject {
     var onChange: (() -> Void)?
     var onArrival: (() -> Void)?
     var onEmpty: (() -> Void)?
+    var onNag: (() -> Void)?
     private var timer: Timer?
 
     init() {
@@ -392,27 +394,12 @@ final class Store: ObservableObject {
         var expired = false
         for c in calls where c.live && now >= c.deadline { c.state = .expired; c.stopAgent(); expired = true }
         if expired { onChange?() }
-        for c in calls where c.live && !c.alerted && now.timeIntervalSince(c.arrival) >= Self.alertAfter {
-            c.alerted = true
-            alertWaiting(c)
-        }
+        var nag = false
+        for c in calls where c.live && now.timeIntervalSince(c.lastAlert) >= Self.alertAfter { c.lastAlert = now; nag = true }
+        if nag { onNag?() }
     }
 
     static let alertAfter: TimeInterval = 300
-
-    private func alertWaiting(_ c: CallModel) {
-        let hey = NSHomeDirectory() + "/.local/bin/hey"
-        guard FileManager.default.isExecutableFile(atPath: hey) else { return }
-        let dir = (c.request.cwd as NSString).lastPathComponent
-        let who = dir.isEmpty ? "A Claude question" : "A Claude question in \(dir)"
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: hey)
-        p.arguments = ["now", "\(who) has been waiting 5 minutes", "--quiet", "--id", "huddle-\(c.id.uuidString)",
-                       "--cta", "Open Huddle", "--cta-run", "open \"$HOME/Applications/Huddle.app\""]
-        p.standardOutput = FileHandle.nullDevice
-        p.standardError = FileHandle.nullDevice
-        try? p.run()
-    }
 
     func remaining(_ c: CallModel) -> TimeInterval { max(0, c.deadline.timeIntervalSince(now)) }
 }

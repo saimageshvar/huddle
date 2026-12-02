@@ -22,6 +22,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     var status: NSStatusItem!
     var bag = Set<AnyCancellable>()
     var keyMonitor: Any?
+    var blinkTimer: Timer?
+    var blinkOn = false
 
     /// Up/Down/Space drive the choices and Tab flips between the question pane and the chat box, with no click needed first.
     func mainlineKey(_ e: NSEvent) -> Bool {
@@ -110,6 +112,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             NSApp.setActivationPolicy(.regular)
             self?.window.orderFrontRegardless()
         }
+        store.onNag = { [weak self] in
+            NSSound(named: "Glass")?.play()
+            NSApp.setActivationPolicy(.regular)
+            if NSApp.isActive == false { NSApp.requestUserAttention(.criticalRequest) }
+            self?.window.orderFrontRegardless()
+        }
+        for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.updateBlink() }
+        }
         store.onEmpty = { [weak self] in self?.window.orderOut(nil); NSApp.setActivationPolicy(.accessory) }
         LayoutState.shared.$zoomed.sink { [weak self] z in self?.window.title = z ? "Huddle · chat zoomed" : "Huddle" }.store(in: &bag)
         refreshStatus()
@@ -161,7 +172,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     func applicationWillTerminate(_ n: Notification) { store.quitAll(); unlink(socketPath) }
 
     /// The menu bar mark from mock 12: the letter H and the waiting count inside a rounded outline.
-    func statusImage(_ n: Int) -> NSImage {
+    func statusImage(_ n: Int, inverted: Bool = false) -> NSImage {
         let text = n > 0 ? "H \(n)" : "H"
         let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12, weight: .semibold), .foregroundColor: NSColor.black]
         let size = (text as NSString).size(withAttributes: attrs)
@@ -170,6 +181,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             path.lineWidth = 1.3
             NSColor.black.setStroke()
             path.stroke()
+            if inverted {
+                NSColor.black.setFill()
+                path.fill()
+                NSGraphicsContext.current?.compositingOperation = .destinationOut
+            }
             (text as NSString).draw(at: NSPoint(x: 7, y: (r.height - size.height) / 2), withAttributes: attrs)
             return true
         }
@@ -187,9 +203,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         return s
     }
 
+    /// The mark flashes solid and hollow while a question waits and Huddle is not the frontmost app, so a buried window cannot be forgotten.
+    func updateBlink() {
+        let want = store.waiting > 0 && !NSApp.isActive
+        if want && blinkTimer == nil {
+            blinkTimer = Timer.scheduledTimer(withTimeInterval: 0.55, repeats: true) { [weak self] _ in
+                guard let self else { return }
+                self.blinkOn.toggle()
+                self.status.button?.image = self.statusImage(self.store.waiting, inverted: self.blinkOn)
+            }
+        } else if !want, blinkTimer != nil {
+            blinkTimer?.invalidate()
+            blinkTimer = nil
+            blinkOn = false
+            status.button?.image = statusImage(store.waiting)
+        }
+    }
+
     func refreshStatus() {
-        status.button?.image = statusImage(store.waiting)
+        status.button?.image = statusImage(store.waiting, inverted: blinkOn)
         status.button?.title = ""
+        updateBlink()
         let menu = NSMenu()
         let head = NSMenuItem()
         head.attributedTitle = rowTitle(store.waiting == 0 ? "Nothing waiting" : "\(store.waiting) waiting", "", bold: true)
