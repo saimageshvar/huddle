@@ -35,7 +35,7 @@ final class Flag: ObservableObject {
     init(_ on: Bool = false) { self.on = on }
 }
 
-/// The draggable divider between the question and the chat (mock 8): drag, arrow keys, double-click to reset.
+/// The draggable divider between the question and the chat (mock 8): drag, double-click to reset.
 struct SplitHandle: View {
     @ObservedObject var layout = LayoutState.shared
     let total: CGFloat
@@ -60,10 +60,6 @@ struct SplitHandle: View {
         .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
             .onChanged { v in drag(v.translation.width) }
             .onEnded { _ in end() })
-        .focusable()
-        .focusEffectDisabled()
-        .onKeyPress(.leftArrow) { nudge(-0.02); return .handled }
-        .onKeyPress(.rightArrow) { nudge(0.02); return .handled }
         .accessibilityElement()
         .accessibilityLabel("Divider between question and chat")
         .accessibilityValue("\(Int(layout.ratio * 100)) percent question")

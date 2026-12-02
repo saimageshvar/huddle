@@ -114,8 +114,8 @@ struct SendBackSheet: View {
             HStack(spacing: 10) {
                 if response == nil { Text("Add a reason to send back").foregroundColor(T.muted) }
                 Spacer()
-                OutlineButton(title: "Cancel", shortcut: .cancelAction) { animate { call.sendBackOpen = false } }
-                PrimaryButton(title: "Send back", icon: "arrow.uturn.left", enabled: response != nil, shortcut: .init(.return, modifiers: .command)) {
+                OutlineButton(title: "Cancel") { animate { call.sendBackOpen = false } }
+                PrimaryButton(title: "Send back", icon: "arrow.uturn.left", enabled: response != nil) {
                     if let r = response { store.respond(call, r) }
                 }
             }
@@ -124,7 +124,6 @@ struct SendBackSheet: View {
         .fixedSize(horizontal: false, vertical: true)
         .background(RoundedRectangle(cornerRadius: 14).fill(T.page)
             .shadow(color: .black.opacity(0.2), radius: 18, y: 8))
-        .onExitCommand { animate { call.sendBackOpen = false } }
     }
 
     @ViewBuilder func row(_ i: Int) -> some View {

@@ -24,57 +24,114 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     var keyMonitor: Any?
     var blinkTimer: Timer?
     var blinkOn = false
+    var lastSwitch = Date.distantPast
+    var armed: (UUID, Date)?
 
-    /// Up/Down/Space drive the choices and Tab flips between the question pane and the chat box, with no click needed first.
+    private static let digitKeys: [UInt16: Int] = [18: 1, 19: 2, 20: 3, 21: 4, 23: 5, 22: 6, 26: 7, 28: 8, 25: 9,
+                                                   83: 1, 84: 2, 85: 3, 86: 4, 87: 5, 88: 6, 89: 7, 91: 8, 92: 9]
+
+    /// The answering keys. Single keys fire only while no text box is being edited, the call is live and no overlay is open; ⌘↩ and Esc work from anywhere.
     func mainlineKey(_ e: NSEvent) -> Bool {
-        guard e.window === window, window.isKeyWindow, window.attachedSheet == nil,
-              e.modifierFlags.intersection([.command, .option, .control]).isEmpty,
-              let call = store.current, !call.sendBackOpen else { return false }
-        let field = window.firstResponder as? PlaceholderTextView
-        if window.firstResponder is NSTextView && field == nil { return false }
-        func chat() -> PlaceholderTextView? { Self.field("q\(call.tab).chat", in: window.contentView) }
-        if e.keyCode == 123 || e.keyCode == 124 {
-            if window.firstResponder is NSTextView { return false }
-            let t = min(max(call.tab + (e.keyCode == 124 ? 1 : -1), 0), call.single ? 0 : call.q.count)
-            if t != call.tab { animate { call.tab = t } }
+        guard e.window === window, window.isKeyWindow, window.attachedSheet == nil, let call = store.current,
+              e.modifierFlags.intersection([.option, .control]).isEmpty else { return false }
+        let cmd = e.modifierFlags.contains(.command)
+        let editor = window.firstResponder as? NSTextView
+        let editing = editor?.isEditable == true
+        let isReturn = e.keyCode == 36 || e.keyCode == 76
+        if e.keyCode == 53 && !cmd { return escape(call, editing ? editor : nil) }
+        if isReturn && cmd { return commandReturn(call) }
+        guard !cmd, !e.modifierFlags.contains(.shift), !editing, call.live, !call.sendBackOpen, call.bigImage == nil,
+              !(window.firstResponder is NSControl) else { return false }
+        let t = call.tab, n = call.q.count
+        if let d = Self.digitKeys[e.keyCode] {
+            guard !e.isARepeat else { return true }
+            if t == n {
+                if !call.single, d <= n { animate { call.tab = d - 1 } }
+                return true
+            }
+            return call.keyHandlers[t]?("pick:\(d - 1)") ?? false
+        }
+        let ch = e.charactersIgnoringModifiers?.lowercased() ?? ""
+        let step = e.keyCode == 124 || ch == "]" ? 1 : e.keyCode == 123 || ch == "[" ? -1 : 0
+        if step != 0 {
+            let to = min(max(t + step, 0), call.single ? 0 : n)
+            if to != t { animate { call.tab = to } }
             return true
         }
-        guard call.tab < call.q.count else { return false }
+        if isReturn { return returnKey(call, e) }
+        guard t < n else { return false }
         switch e.keyCode {
-        case 48:
-            if let f = field {
-                if f.key.hasSuffix(".chat") { window.makeFirstResponder(window.contentView); return true }
-                if f.key.hasPrefix("q"), let c = chat() { window.makeFirstResponder(c); return true }
-                return false
-            }
-            guard let c = chat() else { return false }
-            window.makeFirstResponder(c)
+        case 126: return call.keyHandlers[t]?("up") ?? false
+        case 125: return call.keyHandlers[t]?("down") ?? false
+        case 49: return call.keyHandlers[t]?("space") ?? false
+        default: break
+        }
+        switch ch {
+        case "n":
+            call.noteOpen.insert(t)
+            reveal(questionPane: true, call)
+            focusField("q\(t).note")
             return true
-        case 45:
-            if field != nil { return false }
-            call.noteOpen.insert(call.tab)
-            focusField("q\(call.tab).note")
+        case "c":
+            reveal(questionPane: false, call)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [window] in
+                if let w = window, let f = Self.field("q\(t).chat", in: w.contentView) { w.makeFirstResponder(f) }
+            }
             return true
-        case 126, 125, 49:
-            if let f = field {
-                guard f.key.hasSuffix(".note"), e.keyCode == 126, f.caretOnFirstLine else { return false }
-                window.makeFirstResponder(window.contentView)
-                return call.keyHandlers[call.tab]?("last") ?? false
-            }
-            let k = e.keyCode == 126 ? "up" : e.keyCode == 125 ? "down" : "space"
-            if call.keyHandlers[call.tab]?(k) == true { return true }
-            if k == "down" {
-                if let n = Self.field("q\(call.tab).note", in: window.contentView) { window.makeFirstResponder(n); return true }
-                if call.live {
-                    call.noteOpen.insert(call.tab)
-                    let tab = call.tab
-                    DispatchQueue.main.async { [window] in if let w = window, let n = Self.field("q\(tab).note", in: w.contentView) { w.makeFirstResponder(n) } }
-                    return true
-                }
-            }
-            return false
+        case "p": return call.keyHandlers[t]?("preview") ?? false
         default: return false
         }
+    }
+
+    func reveal(questionPane: Bool, _ call: CallModel) {
+        let l = LayoutState.shared
+        if questionPane && l.questionCollapsed { animate { l.questionCollapsed = false } }
+        if !questionPane && l.chatCollapsed { animate { l.chatCollapsed = false }; call.unread = 0 }
+    }
+
+    func escape(_ call: CallModel, _ editor: NSTextView?) -> Bool {
+        if let ed = editor, ed.hasMarkedText() { return false }
+        if call.bigImage != nil { call.bigImage = nil; return true }
+        if call.sendBackOpen { animate { call.sendBackOpen = false }; return true }
+        if editor != nil { window.makeFirstResponder(window.contentView); return true }
+        return false
+    }
+
+    /// Picks the highlighted choice if nothing is picked, then moves on; on the last question it sends only a complete answer.
+    func returnKey(_ call: CallModel, _ e: NSEvent) -> Bool {
+        guard !e.isARepeat, Date().timeIntervalSince(lastSwitch) > 0.4 else { return true }
+        let t = call.tab
+        if t == call.q.count {
+            if call.skippedCount == 0 { store.respond(call, call.answerResponse()) }
+            else { call.flash = "\(call.skippedCount) unanswered. ⌘↩ sends anyway." }
+            return true
+        }
+        if call.q[t].picked.isEmpty, let f = call.kbFocus[t] { _ = call.keyHandlers[t]?("pick:\(f)") }
+        guard call.answered(t) else {
+            call.flash = call.q[t].picked.isEmpty ? "Pick an option first (1-9). ⌘↩ sends unanswered." : "Type your answer first. ⌘↩ sends unanswered."
+            return true
+        }
+        if call.single { store.respond(call, call.answerResponse()) } else { animate { call.tab = t + 1 } }
+        return true
+    }
+
+    /// Sends everything. Unanswered questions need a second press within 5 seconds, so a stray press cannot send a blank answer.
+    func commandReturn(_ call: CallModel) -> Bool {
+        if call.sendBackOpen {
+            if call.live, let r = call.sendBackResponse() { store.respond(call, r) } else { call.flash = "Add a reason to send back" }
+            return true
+        }
+        guard call.live, call.bigImage == nil, Date().timeIntervalSince(lastSwitch) > 0.4 else { return true }
+        let skipped = call.skippedCount
+        if skipped == 0 || (armed?.0 == call.id && Date().timeIntervalSince(armed!.1) < 5) {
+            armed = nil
+            store.respond(call, call.answerResponse())
+            return true
+        }
+        armed = (call.id, Date())
+        if !call.single && call.tab != call.q.count { animate { call.tab = call.q.count } }
+        call.flash = "\(skipped) unanswered. Press ⌘↩ again to send anyway."
+        return true
     }
 
     static func field(_ key: String, in v: NSView?) -> PlaceholderTextView? {
@@ -123,6 +180,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.updateBlink() }
         }
         store.onEmpty = { [weak self] in self?.window.orderOut(nil); NSApp.setActivationPolicy(.accessory) }
+        store.$selected.dropFirst().sink { [weak self] _ in self?.lastSwitch = Date() }.store(in: &bag)
         LayoutState.shared.$zoomed.sink { [weak self] z in self?.window.title = z ? "Huddle · chat zoomed" : "Huddle" }.store(in: &bag)
         refreshStatus()
         if !CommandLine.arguments.contains("--quiet") { DispatchQueue.main.async { [weak self] in self?.openWindow() } }

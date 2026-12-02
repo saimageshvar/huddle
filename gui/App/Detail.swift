@@ -139,13 +139,13 @@ struct DetailView: View {
             }
             Spacer()
             if call.single {
-                PrimaryButton(title: call.answeredCount > 0 ? "Send answer →" : "Send without answering →", enabled: call.live, shortcut: .init(.return, modifiers: .command)) {
+                PrimaryButton(title: call.answeredCount > 0 ? "Send answer →" : "Send without answering →", enabled: call.live) {
                     store.respond(call, call.answerResponse())
                 }
-                .help("⌘↩")
+                .help("Return, or ⌘↩ from anywhere")
             } else if call.tab < call.q.count {
-                PrimaryButton(title: call.tab + 1 < call.q.count ? "Next →" : "Review →", shortcut: .init(.return, modifiers: .command)) { animate { call.tab += 1 } }
-                    .help("⌘↩")
+                PrimaryButton(title: call.tab + 1 < call.q.count ? "Next →" : "Review →") { animate { call.tab += 1 } }
+                    .help("Return")
             } else {
                 OutlineButton(title: "Back", icon: "arrow.uturn.left") { animate { call.tab = call.q.count - 1 } }
                 PrimaryButton(title: call.skippedCount > 0 ? "Send answers (\(call.skippedCount) skipped) →" : "Send answers →", enabled: call.live) {
@@ -290,12 +290,13 @@ struct QuestionView: View {
         }
     }
 
-    /// Up/Down move the focus ring (and open that choice's preview); Space ticks or clears the focused choice.
+    /// 1-9 pick a choice by number; Up/Down move the focus ring (and open that choice's preview); Space ticks or clears the focused choice.
     func handleKey(_ k: String) -> Bool {
         let n = question.options.count + 1
         switch k {
-        case "last":
-            call.kbFocus[i] = n - 1
+        case "preview":
+            guard let f = call.kbFocus[i] ?? call.q[i].picked.first, f < question.options.count, question.options[f].preview != nil else { return false }
+            animate { call.q[i].previewOpen = call.q[i].previewOpen == f ? nil : f }
             return true
         case "up", "down":
             let cur = call.kbFocus[i] ?? call.q[i].picked.first ?? -1
@@ -303,6 +304,12 @@ struct QuestionView: View {
             let next = min(max(cur + (k == "down" ? 1 : -1), 0), n - 1)
             animate { call.q[i].previewOpen = next < question.options.count && question.options[next].preview != nil ? next : nil }
             call.kbFocus[i] = next
+            return true
+        case _ where k.hasPrefix("pick:"):
+            guard let oi = Int(k.dropFirst(5)), oi < n else { return false }
+            call.kbFocus[i] = oi
+            animate { call.select(i, oi) }
+            if oi == call.otherIndex(i) && call.q[i].picked.contains(oi) { focusField("q\(i).other") }
             return true
         case "space":
             guard let f = call.kbFocus[i] else { return false }
@@ -338,6 +345,17 @@ struct Marker: View {
     }
 }
 
+struct NumberBadge: View {
+    let n: Int
+    var body: some View {
+        if n <= 9 {
+            Text("\(n)").font(.caption.monospacedDigit()).foregroundColor(T.muted)
+                .frame(width: 18, height: 18).overlay(RoundedRectangle(cornerRadius: 4).stroke(T.border))
+                .accessibilityHidden(true)
+        }
+    }
+}
+
 struct OptionCard: View {
     @ObservedObject var call: CallModel
     let i: Int
@@ -355,6 +373,7 @@ struct OptionCard: View {
         let focused = call.kbFocus[i] == oi
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 10) {
+                NumberBadge(n: oi + 1)
                 Button { pick() } label: { Marker(on: on, multi: multi) }.buttonStyle(.plain).pointer()
                     .accessibilityLabel("\(oi + 1). \(label)\(recommended ? ", recommended" : "")")
                     .accessibilityValue(on ? "selected" : "not selected")
@@ -429,6 +448,7 @@ struct OtherCard: View {
         let on = call.q[i].picked.contains(oi)
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
+                NumberBadge(n: oi + 1)
                 Marker(on: on, multi: multi)
                 Text("Something else…").fontWeight(.semibold)
                 Spacer()
