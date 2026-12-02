@@ -259,6 +259,7 @@ final class CallModel: ObservableObject, Identifiable {
     var repo: String { URL(fileURLWithPath: request.cwd).lastPathComponent }
     var shortId: String { "#" + request.sessionId.prefix(6) }
     var live: Bool { state == .pending }
+    var single: Bool { q.count == 1 }
 
     func otherIndex(_ i: Int) -> Int { request.questions[i].options.count }
 

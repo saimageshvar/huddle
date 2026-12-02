@@ -73,7 +73,7 @@ struct DetailView: View {
                 .accessibilityLabel("Question \(i + 1), \(call.header(i)), \(call.answered(i) ? "answered" : "unanswered")")
                 .accessibilityAddTraits(call.tab == i ? .isSelected : [])
             }
-            Button { animate { call.tab = call.q.count } } label: { Text("Review").font(.callout) }.buttonStyle(.plain).pointer().foregroundColor(T.muted)
+            if !call.single { Button { animate { call.tab = call.q.count } } label: { Text("Review").font(.callout) }.buttonStyle(.plain).pointer().foregroundColor(T.muted) }
             Spacer()
         }.padding(.horizontal, 16).padding(.vertical, 10)
     }
@@ -107,7 +107,7 @@ struct DetailView: View {
                           badge: !call.q[i].note.isEmpty, chat: !call.threads[i].isEmpty) { animate { call.tab = i } }
                     .accessibilityLabel("\(call.header(i)), \(call.answered(i) ? "answered" : "unanswered")")
             }
-            TabButton(selected: call.tab == call.q.count, label: "Review", icon: nil, badge: false, chat: false) { animate { call.tab = call.q.count } }
+            if !call.single { TabButton(selected: call.tab == call.q.count, label: "Review", icon: nil, badge: false, chat: false) { animate { call.tab = call.q.count } } }
             Spacer()
         }
         .padding(.horizontal, 20).padding(.top, 14)
@@ -138,7 +138,12 @@ struct DetailView: View {
                 Text("\(call.answeredCount) of \(call.q.count) answered").foregroundColor(T.muted)
             }
             Spacer()
-            if call.tab < call.q.count {
+            if call.single {
+                PrimaryButton(title: call.answeredCount > 0 ? "Send answer →" : "Send without answering →", enabled: call.live, shortcut: .init(.return, modifiers: .command)) {
+                    store.respond(call, call.answerResponse())
+                }
+                .help("⌘↩")
+            } else if call.tab < call.q.count {
                 PrimaryButton(title: call.tab + 1 < call.q.count ? "Next →" : "Review →", shortcut: .init(.return, modifiers: .command)) { animate { call.tab += 1 } }
                     .help("⌘↩")
             } else {

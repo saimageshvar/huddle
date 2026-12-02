@@ -35,7 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         func chat() -> PlaceholderTextView? { Self.field("q\(call.tab).chat", in: window.contentView) }
         if e.keyCode == 123 || e.keyCode == 124 {
             if window.firstResponder is NSTextView { return false }
-            let t = min(max(call.tab + (e.keyCode == 124 ? 1 : -1), 0), call.q.count)
+            let t = min(max(call.tab + (e.keyCode == 124 ? 1 : -1), 0), call.single ? 0 : call.q.count)
             if t != call.tab { animate { call.tab = t } }
             return true
         }
