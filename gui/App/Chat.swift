@@ -224,8 +224,8 @@ struct MsgView: View {
         } label: {
             HStack(spacing: 4) { Image(systemName: done ? "checkmark" : "checkmark.circle"); Text(done ? "Selected: \(names)" : "Select \(names)").lineLimit(1) }
                 .font(.caption.weight(.semibold)).padding(.horizontal, 8).padding(.vertical, 3)
-                .foregroundColor(.accentColor)
-                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.accentColor.opacity(0.6)))
+                .foregroundColor(T.accent)
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(T.accent.opacity(0.6)))
         }.buttonStyle(.plain).disabled(done).pointer(active: !done)
     }
 

@@ -16,7 +16,7 @@ struct DetailView: View {
                     VStack(spacing: 10) {
                         Image(nsImage: img).resizable().scaledToFit().frame(maxWidth: 760, maxHeight: 520)
                         PrimaryButton(title: "Close") { call.bigImage = nil }
-                    }.padding(20).background(RoundedRectangle(cornerRadius: 12).fill(Color(nsColor: .windowBackgroundColor)))
+                    }.padding(20).background(RoundedRectangle(cornerRadius: 12).fill(T.page))
                 }
             }
             if let f = call.flash {
@@ -210,7 +210,7 @@ struct TabButton: View {
             .padding(.horizontal, 18).padding(.vertical, 9)
             .background {
                 if selected {
-                    UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8).fill(Color(nsColor: .windowBackgroundColor))
+                    UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8).fill(T.page)
                     OpenBottomTab(radius: 8).stroke(T.border, lineWidth: 1)
                 }
             }
@@ -334,7 +334,7 @@ struct Marker: View {
     let multi: Bool
     var body: some View {
         Image(systemName: multi ? (on ? "checkmark.square.fill" : "square") : (on ? "largecircle.fill.circle" : "circle"))
-            .foregroundColor(on ? .accentColor : T.muted).font(.title3)
+            .foregroundColor(on ? T.accent : T.muted).font(.title3)
     }
 }
 
@@ -393,8 +393,8 @@ struct OptionCard: View {
                 .transition(.opacity)
             }
         }
-        .background(RoundedRectangle(cornerRadius: 10).fill(on ? Color.accentColor.opacity(0.08) : hover.on ? T.ink.opacity(0.03) : Color.clear))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(on ? Color.accentColor : hover.on ? T.ink.opacity(0.35) : T.border, lineWidth: on ? 2 : 1))
+        .background(RoundedRectangle(cornerRadius: 10).fill(on ? T.accent.opacity(0.08) : hover.on ? T.ink.opacity(0.03) : Color.clear))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(on ? T.accent : hover.on ? T.ink.opacity(0.35) : T.border, lineWidth: on ? 2 : 1))
         .overlay { if focused { FocusRing() } }
         .contentShape(Rectangle())
         .onHover { h in withAnimation(Motion.quick) { hover.on = h } }
@@ -439,8 +439,8 @@ struct OtherCard: View {
             }
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 10).fill(on ? Color.accentColor.opacity(0.08) : Color.clear))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(on ? Color.accentColor : T.border, lineWidth: on ? 2 : 1))
+        .background(RoundedRectangle(cornerRadius: 10).fill(on ? T.accent.opacity(0.08) : Color.clear))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(on ? T.accent : T.border, lineWidth: on ? 2 : 1))
         .overlay { if call.kbFocus[i] == oi { FocusRing() } }
         .contentShape(Rectangle())
         .pointer()

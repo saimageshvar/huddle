@@ -1,11 +1,19 @@
 import SwiftUI
 
+func dynamicColor(light: NSColor, dark: NSColor) -> NSColor {
+    NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light }
+}
+
 enum T {
-    static let border = Color.primary.opacity(0.18)
-    static let faint = Color.primary.opacity(0.06)
+    static let accentNS = dynamicColor(light: NSColor(srgbRed: 0.04, green: 0.42, blue: 1, alpha: 1), dark: NSColor(srgbRed: 0.30, green: 0.58, blue: 1, alpha: 1))
+    static let pageNS = dynamicColor(light: .white, dark: NSColor(srgbRed: 0.08, green: 0.09, blue: 0.12, alpha: 1))
+    static let accent = Color(nsColor: accentNS)
+    static let page = Color(nsColor: pageNS)
+    static let border = accent.opacity(0.25)
+    static let faint = accent.opacity(0.07)
     static let muted = Color.secondary
-    static let ink = Color.primary
-    static let inkText = Color(nsColor: .windowBackgroundColor)
+    static let ink = accent
+    static let inkText = Color.white
 }
 
 struct Chip: View {
@@ -235,7 +243,7 @@ struct AttachArea: View {
                                     .onTapGesture { call.bigImage = a.path }.pointer()
                                 Button { call.removeImage(key, a.id) } label: {
                                     Image(systemName: "xmark.circle.fill").foregroundColor(T.ink)
-                                        .background(Circle().fill(Color(nsColor: .windowBackgroundColor)))
+                                        .background(Circle().fill(T.page))
                                 }.buttonStyle(.plain).offset(x: 6, y: -6)
                             }
                         }

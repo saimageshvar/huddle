@@ -19,7 +19,7 @@ struct RootView: View {
                 }
             }
             if let c = store.current { SendBackLayer(store: store, call: c) }
-        }
+        }.background(T.page)
     }
 }
 

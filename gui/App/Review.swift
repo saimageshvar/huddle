@@ -52,8 +52,8 @@ struct ReviewRow: View {
                     Button { animate { call.select(i, oi) } } label: {
                         HStack { Marker(on: on, multi: multi); Text(cleanLabel(q.options[oi].label).0); Spacer() }
                             .padding(10)
-                            .background(RoundedRectangle(cornerRadius: 8).fill(on ? Color.accentColor.opacity(0.08) : T.ink.opacity(0.04)))
-                            .overlay { if on { RoundedRectangle(cornerRadius: 8).stroke(Color.accentColor, lineWidth: 1.5) } }
+                            .background(RoundedRectangle(cornerRadius: 8).fill(on ? T.accent.opacity(0.08) : T.ink.opacity(0.04)))
+                            .overlay { if on { RoundedRectangle(cornerRadius: 8).stroke(T.accent, lineWidth: 1.5) } }
                     }.buttonStyle(.plain).pointer()
                 }
                 OtherCard(call: call, i: i)
@@ -73,7 +73,7 @@ struct ReviewRow: View {
         }
         .padding(14)
         .overlay(RoundedRectangle(cornerRadius: 10)
-            .stroke(editing ? Color.accentColor : T.border, style: StrokeStyle(lineWidth: editing ? 1.5 : 1, dash: call.answered(i) ? [] : [5, 3])))
+            .stroke(editing ? T.accent : T.border, style: StrokeStyle(lineWidth: editing ? 1.5 : 1, dash: call.answered(i) ? [] : [5, 3])))
     }
 
     func toggle(_ i: Int) {
@@ -122,7 +122,7 @@ struct SendBackSheet: View {
         }
         .padding(24).frame(width: 600)
         .fixedSize(horizontal: false, vertical: true)
-        .background(RoundedRectangle(cornerRadius: 14).fill(Color(nsColor: .windowBackgroundColor))
+        .background(RoundedRectangle(cornerRadius: 14).fill(T.page)
             .shadow(color: .black.opacity(0.2), radius: 18, y: 8))
         .onExitCommand { animate { call.sendBackOpen = false } }
     }
