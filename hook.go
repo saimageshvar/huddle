@@ -74,7 +74,7 @@ func runHook() {
 	if wantsGUI(in.SessionID) && runGUIHook(raw) {
 		return
 	}
-	session, block := askingPane()
+	_, block := askingPane()
 	if block == "" {
 		return
 	}
@@ -107,9 +107,9 @@ func runHook() {
 		return
 	}
 	sc := bufio.NewScanner(stdout)
-	if sc.Scan() && session != "" {
+	if sc.Scan() {
 		if id := strings.TrimSpace(sc.Text()); strings.HasPrefix(id, "block:") {
-			float(session, id)
+			float(id)
 		}
 	}
 	_, _ = io.Copy(io.Discard, stdout)
@@ -210,9 +210,9 @@ func askingPane() (session, block string) {
 }
 
 // float lifts the huddle pane into a floating layer over its tab; if Rex refuses, it stays a split.
-func float(session, block string) {
-	args, _ := json.Marshal(map[string]any{"session_id": session, "block_id": block, "bounds": []float64{0.04, 0.04, 0.92, 0.92}})
-	_ = exec.Command(rexBin(), "api", "call", "session.float_block", string(args)).Run()
+func float(block string) {
+	args, _ := json.Marshal(map[string]any{"block_id": block, "bounds": []float64{0.04, 0.04, 0.92, 0.92}})
+	_ = exec.Command(rexBin(), "api", "call", "-s", block, "session.float_block", string(args)).Run()
 }
 
 func sessionTitle(transcript string) string {
