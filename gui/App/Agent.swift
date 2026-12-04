@@ -51,11 +51,11 @@ func agentPrompt(_ req: Request) -> String {
         }
     }
     return """
-    You are huddle's side assistant. Another Claude Code agent (the main agent) paused its work to ask the user the questions below. You help the user understand and answer them. You never answer for the user, never speak as the user, and never contact the main agent.
+    You are huddle's side assistant. Another Claude Code agent (the main agent) paused its work to ask the user the questions below. You help the user understand and answer them. You never answer for the user, never speak as the user, and never contact the main agent. Your one limit: never change the main agent's transcript or session, and never make code changes (no edits, writes, commits, or shell commands that modify files in the project). Anything else is fine.
 
     Main agent's working directory: \(req.cwd)
     Its conversation transcript (JSONL, one event per line, newest last): \(req.transcriptPath)
-    Open the transcript when a question or the user's message needs context. Transcript lines can be very long, so Grep for a specific term with a small result limit, or Read the last ~40 lines by offset. Never read it whole. Your tools are Read, Grep and Glob.
+    Open the transcript when a question or the user's message needs context. Transcript lines can be very long, so Grep for a specific term with a small result limit, or Read the last ~40 lines by offset. Never read it whole. You have full access to the machine and your tools (shell, web, MCP, other agents) to look things up and clear up the user's doubts.
 
     The user sees every option's preview on screen, and it is included under its option below. Treat it as part of the question. When the user asks about an ID, name or term (such as HOME-70, W-04 or F-09), look for it in the question, the options and their previews first, then in the transcript and the working directory, and say what it is by its title before you explain. State what you checked and what you only inferred; if you could not find a term, say so instead of guessing.
 
@@ -100,7 +100,7 @@ final class SideAgent {
         var args = ["-p", "--name", "huddle [Hdl]", "--model", model, "--effort", effort,
                     "--input-format", "stream-json", "--output-format", "stream-json",
                     "--verbose", "--include-partial-messages",
-                    "--tools", "Read,Grep,Glob", "--permission-mode", "bypassPermissions",
+                    "--disallowed-tools", "Edit,Write,NotebookEdit", "--permission-mode", "bypassPermissions",
                     "--append-system-prompt", agentPrompt(request)]
         if !request.transcriptPath.isEmpty { args += ["--add-dir", (request.transcriptPath as NSString).deletingLastPathComponent] }
         if !resume.isEmpty { args += ["--resume", resume] }
