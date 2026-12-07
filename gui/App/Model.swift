@@ -138,7 +138,14 @@ final class CallModel: ObservableObject, Identifiable {
         return true
     }
 
-    func sendChat(_ qi: Int, _ text: String) {
+    func askAdvisor(_ qi: Int) {
+        let brief = """
+        Consult the advisor agent about this question: spawn it with the Agent tool (subagent_type "advisor"). Give it the question, every option with its description and preview, and any transcript context it needs (look that up first). Ask for a candid verdict on which option or options hold up and why, and what the user should watch for. Then reply with the advisor's opinion, then your own, and say where you disagree. End with a PICK line if one option is clearly best.
+        """
+        sendChat(qi, "Ask the advisor for an opinion on this question and its choices.", body: brief)
+    }
+
+    func sendChat(_ qi: Int, _ text: String, body override: String? = nil) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let key = "q\(qi).chat"
         let pasted = pastes[key] ?? []
@@ -148,7 +155,7 @@ final class CallModel: ObservableObject, Identifiable {
         m.images = paths
         m.pasted = pasted
         pastes[key] = nil
-        let body = ([t] + pasted.map { "[pasted text]\n" + $0.text }).filter { !$0.isEmpty }.joined(separator: "\n\n")
+        let body = ([override ?? t] + pasted.map { "[pasted text]\n" + $0.text }).filter { !$0.isEmpty }.joined(separator: "\n\n")
         threads[qi].append(m)
         threads[qi].append(ChatMsg(mine: false, text: "", live: true))
         q[qi].input = ""

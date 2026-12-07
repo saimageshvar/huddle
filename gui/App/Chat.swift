@@ -63,8 +63,26 @@ struct ChatPane: View {
         }
     }
 
+    var advisorCard: some View {
+        Button { call.askAdvisor(i) } label: {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "person.2.wave.2").font(.system(size: 15)).frame(width: 24)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Ask the advisor").fontWeight(.semibold)
+                    Text("A second, independent agent reviews this question and its choices and gives an opinion.")
+                        .font(.callout).foregroundColor(T.muted).multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(T.border))
+            .contentShape(RoundedRectangle(cornerRadius: 12))
+        }.buttonStyle(.plain).pointer()
+    }
+
     var chips: some View {
         VStack(alignment: .leading, spacing: 8) {
+            advisorCard
             ForEach(["Explain the question in simpler terms", "What would you pick, and why?"], id: \.self) { s in
                 Button { call.sendChat(i, s) } label: {
                     Text(s).padding(.horizontal, 12).padding(.vertical, 6).overlay(Capsule().stroke(T.border))
