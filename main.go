@@ -27,8 +27,10 @@ func main() {
 			fmt.Fprintln(os.Stderr, "huddle:", err)
 			os.Exit(1)
 		}
+	case len(args) == 3 && args[0] == "prompt":
+		fmt.Println(sidePrompt(args[1], args[2]))
 	default:
-		fmt.Fprintln(os.Stderr, "usage: huddle hook | huddle ask <dir>")
+		fmt.Fprintln(os.Stderr, "usage: huddle hook | huddle ask <dir> | huddle prompt <cwd> <transcript>")
 		os.Exit(2)
 	}
 }

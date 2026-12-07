@@ -24,6 +24,7 @@ echo "Building Huddle.app (about a minute) ..."
 BUILD=$WORK/build
 mkdir -p "$BUILD"
 cp -R "$SRC/gui/." "$BUILD/"
+[ "$SRC" = "$WORK" ] || { mkdir -p "$WORK/prompt" && cp "$SRC"/prompt/*.md "$WORK/prompt/"; }
 rm -rf "$BUILD/Huddle.app"
 sh "$BUILD/build.sh" >"$WORK/build.log" 2>&1 || { cat "$WORK/build.log" >&2; echo "Build failed." >&2; exit 1; }
 
