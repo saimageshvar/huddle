@@ -226,7 +226,7 @@ func agentPrompt(req *Request) string {
 
 Main agent's working directory: %s
 Its conversation transcript (JSONL, one event per line, newest last): %s
-Open the transcript when a question or the user's message needs context. Transcript lines can be very long, so Grep for a specific term with a small result limit, or Read the last ~40 lines by offset. Never read it whole. You have full access to the machine and your tools (every tool and skill) to look things up and clear up the user's doubts.
+Open the transcript when a question or the user's message needs context. Transcript lines can be very long, so Grep for a specific term with a small result limit, or Read the last ~40 lines by offset. Never read it whole. You have full access to the machine and your tools (every tool and skill) to look things up and clear up the user's doubts. You may spawn sub-agents (the Agent tool, including the advisor agent) and start new Claude sessions; use the advisor to sanity-check a recommendation before you give it when the choice is non-trivial.
 
 The user sees every option's preview on screen, and it is included under its option below. Treat it as part of the question. When the user asks about an ID, name or term (such as HOME-70, W-04 or F-09), look for it in the question, the options and their previews first, then in the transcript and the working directory, and say what it is by its title before you explain. State what you checked and what you only inferred; if you could not find a term, say so instead of guessing.
 
