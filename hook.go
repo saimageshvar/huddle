@@ -74,7 +74,7 @@ func runHook() {
 	if wantsGUI(in.SessionID) && runGUIHook(raw) {
 		return
 	}
-	_, block := askingPane()
+	block := askingPane()
 	if block == "" {
 		return
 	}
@@ -188,25 +188,22 @@ func stepAside(sid string) bool {
 	return err == nil && json.Unmarshal(b, &mode) == nil && mode.Mode == "full" && !mode.Dry
 }
 
-// askingPane is the Rex session and block of the Claude that asked. Inside hc, REX_BLOCK may be stale.
-func askingPane() (session, block string) {
+// askingPane is the Rex block of the Claude that asked. Inside hc, REX_BLOCK may be stale.
+func askingPane() string {
 	if os.Getenv("HC_TERMINAL_ID") != "" {
 		out, err := exec.Command("hc-rex", "env").Output()
 		if err != nil {
-			return "", ""
+			return ""
 		}
 		for _, f := range strings.Fields(string(out)) {
 			f = strings.TrimPrefix(f, "export ")
 			if v, ok := strings.CutPrefix(f, "REX_BLOCK="); ok {
-				block = strings.Trim(v, `'"`)
-			}
-			if v, ok := strings.CutPrefix(f, "REX_SESSION="); ok {
-				session = strings.Trim(v, `'"`)
+				return strings.Trim(v, `'"`)
 			}
 		}
-		return session, block
+		return ""
 	}
-	return os.Getenv("REX_SESSION"), os.Getenv("REX_BLOCK")
+	return os.Getenv("REX_BLOCK")
 }
 
 // float lifts the huddle pane into a floating layer over its tab; if Rex refuses, it stays a split.
