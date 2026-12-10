@@ -24,5 +24,6 @@ cat > $A/Info.plist <<P
 <key>CFBundleName</key><string>Huddle</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSUIElement</key><true/>
+<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>dev.huddle.gui</string><key>CFBundleURLSchemes</key><array><string>huddle</string></array></dict></array>
 </dict></plist>
 P

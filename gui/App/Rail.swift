@@ -26,7 +26,7 @@ struct Tile: View {
             Text(String(call.sessionName.prefix(2)).capitalized).font(.title3.bold())
             Tick {
                 let left = store.remaining(call)
-                Text(call.state == .expired ? "Expired" : call.state == .cancelled ? "Cancelled" : (left < 300 ? "▲ " : "") + clock(left))
+                Text(call.state == .expired ? "Expired" : call.state == .cancelled ? "Cancelled" : call.state == .released ? "Released" : (left < 300 ? "▲ " : "") + clock(left))
                     .font(.system(size: 10).monospacedDigit())
             }
         }

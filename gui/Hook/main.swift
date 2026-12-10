@@ -12,6 +12,7 @@ func exists(_ p: String) -> Bool { FileManager.default.fileExists(atPath: p) }
 guard let input = (try? JSONSerialization.jsonObject(with: stdinData)) as? [String: Any],
       input["tool_name"] as? String == "AskUserQuestion" else { exit(0) }
 let sid = input["session_id"] as? String ?? ""
+let late = input["hook_event_name"] as? String == "PermissionRequest"
 
 func delegateToTUI() -> Never {
     let bin = ProcessInfo.processInfo.environment["HUDDLE_TUI_BIN"] ?? NSHomeDirectory() + "/.local/bin/huddle"
@@ -28,7 +29,7 @@ func delegateToTUI() -> Never {
 }
 
 let ui = (ProcessInfo.processInfo.environment["HUDDLE_UI"] ?? fileText(huddleHome + "/ui") ?? "gui").trimmingCharacters(in: .whitespacesAndNewlines)
-if ui == "tui" { delegateToTUI() }
+if ui == "tui" { late ? exit(0) : delegateToTUI() }
 
 func stepAside() -> Bool {
     let home = NSHomeDirectory()
@@ -82,7 +83,7 @@ let cwd = input["cwd"] as? String ?? ""
 let transcript = input["transcript_path"] as? String ?? ""
 let request = Request(sessionId: sid, cwd: cwd, transcriptPath: transcript, title: sessionTitle(transcript),
                       branch: gitBranch(cwd), questions: questions,
-                      deadline: Int64(Date().timeIntervalSince1970) + 3600 - 20, hookPid: getpid())
+                      deadline: Int64(Date().timeIntervalSince1970 + holdSeconds - min(20, holdSeconds / 10)), hookPid: getpid(), late: late ? true : nil)
 
 func launchApp() {
     let exe = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
@@ -110,17 +111,16 @@ line.append(10)
 guard writeAll(fd, line), let reply = readLine(fd),
       let resp = try? JSONDecoder().decode(Response.self, from: reply) else { exit(0) }
 
-var out: [String: Any] = ["hookEventName": "PreToolUse"]
+var out: [String: Any] = ["hookEventName": late ? "PermissionRequest" : "PreToolUse"]
 switch resp.kind {
 case "reframe":
-    out["permissionDecision"] = "deny"
-    out["permissionDecisionReason"] = "The user sent this question back instead of answering it:\n\n" + (resp.reason ?? "")
+    let why = "The user sent this question back instead of answering it:\n\n" + (resp.reason ?? "")
+    if late { out["decision"] = ["behavior": "deny", "message": why] } else { out["permissionDecision"] = "deny"; out["permissionDecisionReason"] = why }
 case "answer":
     var updated = toolInput
     updated["answers"] = resp.answers ?? [:]
     if let a = resp.annotations, !a.isEmpty { updated["annotations"] = a }
-    out["permissionDecision"] = "allow"
-    out["updatedInput"] = updated
+    if late { out["decision"] = ["behavior": "allow", "updatedInput": updated] } else { out["permissionDecision"] = "allow"; out["updatedInput"] = updated }
 default:
     exit(0)
 }

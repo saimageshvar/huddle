@@ -310,6 +310,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         switch c.state {
         case .expired: return "Expired"
         case .cancelled: return "Cancelled"
+        case .released: return "Released"
         default:
             let left = store.remaining(c)
             return (left < 300 ? "▲ " : "") + clock(left)
@@ -326,6 +327,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     @objc func pick(_ s: NSMenuItem) {
         store.selected = s.representedObject as? UUID
         openWindow()
+    }
+
+    func application(_ app: NSApplication, open urls: [URL]) {
+        for u in urls where u.scheme == "huddle" {
+            let session = URLComponents(url: u, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "session" }?.value
+            store.reveal(session: session)
+            openWindow()
+        }
     }
 
     @objc func openWindow() {

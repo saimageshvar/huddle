@@ -38,7 +38,7 @@ struct ChatMsg: Identifiable {
     var pasted: [PastedText] = []
 }
 
-enum CallState { case pending, answered, expired, cancelled }
+enum CallState { case pending, answered, expired, cancelled, released }
 
 final class CallModel: ObservableObject, Identifiable {
     let id = UUID()
@@ -48,6 +48,7 @@ final class CallModel: ObservableObject, Identifiable {
     var lastAlert: Date
     let fd: Int32
     @Published var state = CallState.pending
+    var parked: Bool { request.late == true }
     @Published var q: [QState]
     @Published var tab = 0
     @Published var reviewEditing = Set<Int>()
@@ -359,10 +360,33 @@ final class Store: ObservableObject {
 
     func add(_ request: Request, fd: Int32) {
         let c = CallModel(request: request, fd: fd)
+        if request.late == true { calls.removeAll { $0.state == .released && $0.request.sessionId == request.sessionId } }
         calls.append(c)
+        if !c.parked, idleSeconds() >= idleReleaseSeconds {
+            c.state = .released
+            shutdown(fd, SHUT_RDWR)
+            if selected == nil { selected = c.id }
+            onChange?()
+            return
+        }
         if selected == nil { selected = c.id }
-        onArrival?()
+        if !c.parked { onArrival?() }
         onChange?()
+    }
+
+    /// Closing the socket with no answer makes the hook exit quietly, so Claude Code draws its own dialog, which Remote Control shows.
+    func release(_ c: CallModel) {
+        guard c.live, !c.parked else { return }
+        c.state = .released
+        c.stopAgent()
+        shutdown(c.fd, SHUT_RDWR)
+    }
+
+    /// The `huddle://open` link on Claude Code's dialog: bring the question for that session forward.
+    func reveal(session: String?) {
+        let match = calls.last { c in !c.state.isFinished && (session == nil || c.request.sessionId == session) }
+            ?? calls.last { session == nil || $0.request.sessionId == session }
+        if let match { selected = match.id }
     }
 
     func respond(_ c: CallModel, _ r: Response) {
@@ -387,8 +411,9 @@ final class Store: ObservableObject {
 
     func cancel(fd: Int32) {
         guard let c = calls.first(where: { $0.fd == fd }), c.live else { return }
-        c.state = .cancelled
         c.stopAgent()
+        if c.parked { remove(c); return }
+        c.state = .cancelled
         onChange?()
     }
 
@@ -402,14 +427,29 @@ final class Store: ObservableObject {
         var expired = false
         for c in calls where c.live && now >= c.deadline { c.state = .expired; c.stopAgent(); expired = true }
         if expired { onChange?() }
+        if idleSeconds() >= idleReleaseSeconds {
+            let idle = calls.filter { $0.live && !$0.parked }
+            idle.forEach(release)
+            if !idle.isEmpty { onChange?() }
+        }
         var nag = false
-        for c in calls where c.live && now.timeIntervalSince(c.lastAlert) >= Self.alertAfter { c.lastAlert = now; nag = true }
+        for c in calls where c.live && !c.parked && now.timeIntervalSince(c.lastAlert) >= Self.alertAfter { c.lastAlert = now; nag = true }
         if nag { onNag?() }
     }
 
     static let alertAfter: TimeInterval = 300
 
     func remaining(_ c: CallModel) -> TimeInterval { max(0, c.deadline.timeIntervalSince(now)) }
+}
+
+extension CallState {
+    var isFinished: Bool { self != .pending }
+}
+
+/// Seconds since the last key, click or mouse move. A file named fake-idle in the Huddle home overrides it, for tests.
+func idleSeconds() -> TimeInterval {
+    if let t = try? String(contentsOfFile: huddleHome + "/fake-idle", encoding: .utf8), let v = Double(t.trimmingCharacters(in: .whitespacesAndNewlines)) { return v }
+    return CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
 }
 
 func clock(_ t: TimeInterval) -> String {

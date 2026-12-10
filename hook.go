@@ -15,7 +15,7 @@ import (
 )
 
 // hookTimeout must match "timeout" in the hook's settings entry.
-const hookTimeout = 3600 * time.Second
+const hookTimeout = 1200 * time.Second
 
 type Option struct {
 	Label       string `json:"label"`
@@ -61,8 +61,9 @@ func runHook() {
 		TranscriptPath string          `json:"transcript_path"`
 		ToolName       string          `json:"tool_name"`
 		ToolInput      json.RawMessage `json:"tool_input"`
+		Event          string          `json:"hook_event_name"`
 	}
-	if json.Unmarshal(raw, &in) != nil || in.ToolName != "AskUserQuestion" || stepAside(in.SessionID) {
+	if json.Unmarshal(raw, &in) != nil || in.ToolName != "AskUserQuestion" || in.Event == "PermissionRequest" || stepAside(in.SessionID) {
 		return
 	}
 	var input struct {

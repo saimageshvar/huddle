@@ -116,7 +116,8 @@ struct DetailView: View {
 
     var banner: some View {
         Text(call.state == .cancelled ? "The agent closed this question. Read-only; dismiss it from the inbox when you are done."
-                                      : "This question expired. Read-only; dismiss it from the inbox when you are done.")
+             : call.state == .released ? "You were away, so this question went back to Claude Code's own dialog (answer it there, or from Remote Control). Read-only; dismiss it from the inbox when you are done."
+             : "This question expired. Read-only; dismiss it from the inbox when you are done.")
             .font(.callout).foregroundColor(T.muted)
             .frame(maxWidth: .infinity, alignment: .leading).padding(12).background(T.faint)
     }

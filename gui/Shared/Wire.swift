@@ -22,9 +22,10 @@ struct Request: Codable {
     var questions: [Question]
     var deadline: Int64
     var hookPid: Int32
+    var late: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case sessionId = "session_id", cwd, transcriptPath = "transcript_path", title, branch, questions, deadline, hookPid = "hook_pid"
+        case sessionId = "session_id", cwd, transcriptPath = "transcript_path", title, branch, questions, deadline, hookPid = "hook_pid", late
     }
 }
 
@@ -37,6 +38,12 @@ struct Response: Codable {
 
 let huddleHome = ProcessInfo.processInfo.environment["HUDDLE_HOME"] ?? NSHomeDirectory() + "/.huddle"
 let socketPath = huddleHome + "/gui.sock"
+
+private func envSeconds(_ key: String, _ fallback: Double) -> Double { Double(ProcessInfo.processInfo.environment[key] ?? "") ?? fallback }
+/// How long a question waits in Huddle; the hook's "timeout" in settings.json must be at least this.
+let holdSeconds = envSeconds("HUDDLE_TIMEOUT", 1200)
+/// Keyboard and mouse idle time after which Huddle hands a question back to Claude Code's own dialog.
+let idleReleaseSeconds = envSeconds("HUDDLE_IDLE_RELEASE", 300)
 
 func withSockAddr<T>(_ path: String, _ body: (UnsafePointer<sockaddr>, socklen_t) -> T) -> T {
     var addr = sockaddr_un()

@@ -51,6 +51,8 @@ private func isTUI(_ group: Any) -> Bool {
     return hs.contains { ($0["command"] as? String)?.hasSuffix("huddle hook") == true }
 }
 
+private let hookTimeoutSeconds = Int(holdSeconds) + 30
+
 private func setup() {
     let me = helperPath()
     link(hookLink, to: me)
@@ -60,12 +62,27 @@ private func setup() {
     var s = loadSettings()
     var hooks = s["hooks"] as? [String: Any] ?? [:]
     var pre = hooks["PreToolUse"] as? [Any] ?? []
+    var late = hooks["PermissionRequest"] as? [Any] ?? []
+    if !late.contains(where: isOurs) {
+        late.append(["matcher": "AskUserQuestion", "hooks": [["type": "command", "command": hookLink, "timeout": hookTimeoutSeconds]]])
+        hooks["PermissionRequest"] = late
+        s["hooks"] = hooks
+        saveSettings(s)
+        say("Registered the PermissionRequest hook, so a question handed back to Claude Code can still be answered in Huddle")
+    }
     if pre.contains(where: isOurs) {
+        let retimed = pre.map { g -> Any in
+            guard isOurs(g), var grp = g as? [String: Any], var hs = grp["hooks"] as? [[String: Any]] else { return g }
+            for i in hs.indices { hs[i]["timeout"] = hookTimeoutSeconds }
+            grp["hooks"] = hs
+            return grp
+        }
+        if (retimed as NSArray) != (pre as NSArray) { hooks["PreToolUse"] = retimed; s["hooks"] = hooks; saveSettings(s) }
         say("Hook already registered in \(settingsPath)")
     } else if pre.contains(where: isTUI) {
         say("Your settings already call the huddle TUI hook; it hands over to the GUI because \(huddleHome)/ui says gui.")
     } else {
-        pre.append(["matcher": "AskUserQuestion", "hooks": [["type": "command", "command": hookLink, "timeout": 3600,
+        pre.append(["matcher": "AskUserQuestion", "hooks": [["type": "command", "command": hookLink, "timeout": hookTimeoutSeconds,
                                                                 "statusMessage": "Waiting for your answer in Huddle"]]])
         hooks["PreToolUse"] = pre
         s["hooks"] = hooks
@@ -79,14 +96,14 @@ private func setup() {
 
 private func uninstall() {
     var s = loadSettings()
-    if var hooks = s["hooks"] as? [String: Any], let pre = hooks["PreToolUse"] as? [Any] {
-        let kept = pre.filter { !isOurs($0) }
-        if kept.count != pre.count {
-            if kept.isEmpty { hooks.removeValue(forKey: "PreToolUse") } else { hooks["PreToolUse"] = kept }
-            if hooks.isEmpty { s.removeValue(forKey: "hooks") } else { s["hooks"] = hooks }
-            saveSettings(s)
-            say("Removed the hook from \(settingsPath)")
-        }
+    for event in ["PreToolUse", "PermissionRequest"] {
+        guard var hooks = s["hooks"] as? [String: Any], let groups = hooks[event] as? [Any] else { continue }
+        let kept = groups.filter { !isOurs($0) }
+        if kept.count == groups.count { continue }
+        if kept.isEmpty { hooks.removeValue(forKey: event) } else { hooks[event] = kept }
+        if hooks.isEmpty { s.removeValue(forKey: "hooks") } else { s["hooks"] = hooks }
+        saveSettings(s)
+        say("Removed the \(event) hook from \(settingsPath)")
     }
     for p in [hookLink, cliLink] where (try? fm.destinationOfSymbolicLink(atPath: p)) != nil { try? fm.removeItem(atPath: p) }
     say("Removed the links. Delete Huddle.app (and \(huddleHome) if you like) to finish.")
@@ -96,6 +113,8 @@ private func status() {
     let s = loadSettings()
     let pre = (s["hooks"] as? [String: Any])?["PreToolUse"] as? [Any] ?? []
     say("hook in settings : " + (pre.contains(where: isOurs) ? "yes" : pre.contains(where: isTUI) ? "TUI hook (hands over to GUI)" : "no") + "  (\(settingsPath))")
+    let late = (s["hooks"] as? [String: Any])?["PermissionRequest"] as? [Any] ?? []
+    say("late hook        : " + (late.contains(where: isOurs) ? "yes" : "no") + "  (lets a question handed back to Claude Code be answered in Huddle)")
     say("hook link        : " + ((try? fm.destinationOfSymbolicLink(atPath: hookLink)) ?? "missing"))
     say("ui               : " + ((try? String(contentsOfFile: huddleHome + "/ui", encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "gui (default)"))
     let claude = (["/.local/bin/claude", "/.claude/local/claude"].map { home + $0 } + ["/opt/homebrew/bin/claude", "/usr/local/bin/claude"]).first(where: fm.isExecutableFile)
