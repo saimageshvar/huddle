@@ -116,6 +116,9 @@ switch resp.kind {
 case "reframe":
     let why = "The user sent this question back instead of answering it:\n\n" + (resp.reason ?? "")
     if late { out["decision"] = ["behavior": "deny", "message": why] } else { out["permissionDecision"] = "deny"; out["permissionDecisionReason"] = why }
+case "dismiss":
+    let why = "The user dismissed this question to talk first. Do not ask it again or continue the task; stop and wait for their next message."
+    if late { out["decision"] = ["behavior": "deny", "message": why, "interrupt": true] } else { out["permissionDecision"] = "deny"; out["permissionDecisionReason"] = why }
 case "answer":
     var updated = toolInput
     updated["answers"] = resp.answers ?? [:]

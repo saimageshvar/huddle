@@ -26,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     var blinkOn = false
     var lastSwitch = Date.distantPast
     var armed: (UUID, Date)?
+    var escArmed: (UUID, Date)?
 
     private static let digitKeys: [UInt16: Int] = [18: 1, 19: 2, 20: 3, 21: 4, 23: 5, 22: 6, 26: 7, 28: 8, 25: 9,
                                                    83: 1, 84: 2, 85: 3, 86: 4, 87: 5, 88: 6, 89: 7, 91: 8, 92: 9]
@@ -94,7 +95,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         if call.bigImage != nil { call.bigImage = nil; return true }
         if call.sendBackOpen { animate { call.sendBackOpen = false }; return true }
         if editor != nil { window.makeFirstResponder(window.contentView); return true }
-        return false
+        guard call.live else { return false }
+        if let a = escArmed, a.0 == call.id, Date().timeIntervalSince(a.1) < 3 {
+            escArmed = nil
+            store.respond(call, Response(kind: "dismiss", answers: nil, annotations: nil, reason: nil))
+        } else {
+            escArmed = (call.id, Date())
+            call.flash = "Press Esc again to dismiss this question"
+        }
+        return true
     }
 
     /// Picks the highlighted choice if nothing is picked, then moves on; on the last question it sends only a complete answer.

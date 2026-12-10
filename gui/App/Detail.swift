@@ -48,7 +48,10 @@ struct DetailView: View {
                 HStack {
                     Text("Question \(call.tab + 1) of \(call.q.count)").foregroundColor(T.muted)
                     Spacer()
-                    if call.live { OutlineButton(title: "Send back…", icon: "arrow.uturn.left") { openSendBack() } }
+                    if call.live {
+                        OutlineButton(title: "Dismiss", icon: "xmark") { dismissQuestion() }
+                        OutlineButton(title: "Send back…", icon: "arrow.uturn.left") { openSendBack() }
+                    }
                 }.padding(.horizontal, 16).padding(.vertical, 12)
                 Divider()
                 dots
@@ -89,10 +92,13 @@ struct DetailView: View {
             Spacer()
             if call.live {
                 Tick { ClockBadge(text: "\(max(1, Int(store.remaining(call) / 60))) min left", warn: store.remaining(call) < 300) }
+                OutlineButton(title: "Dismiss", icon: "xmark") { dismissQuestion() }.help("Drop the question so you can talk first (Esc twice)")
                 OutlineButton(title: "Send back…", icon: "arrow.uturn.left") { openSendBack() }
             }
         }.padding(.horizontal, 20).frame(height: LayoutState.footerHeight)
     }
+
+    func dismissQuestion() { store.respond(call, Response(kind: "dismiss", answers: nil, annotations: nil, reason: nil)) }
 
     func openSendBack() {
         if call.tab < call.q.count { call.q[call.tab].flagged = true }
