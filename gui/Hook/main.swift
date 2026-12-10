@@ -109,10 +109,51 @@ func connectWithLaunch() -> Int32? {
     return nil
 }
 
+
+func transcriptTail(_ path: String) -> [Substring] {
+    guard let h = FileHandle(forReadingAtPath: path) else { return [] }
+    defer { try? h.close() }
+    let size = (try? h.seekToEnd()) ?? 0
+    try? h.seek(toOffset: size > 524_288 ? size - 524_288 : 0)
+    return String(decoding: h.readDataToEndOfFile(), as: UTF8.self).split(separator: "\n")
+}
+
+/// The id of the newest AskUserQuestion call in the transcript, the one this hook is holding.
+func pendingQuestionId(_ lines: [Substring]) -> String? {
+    for line in lines.reversed() where line.contains("\"AskUserQuestion\"") {
+        guard let o = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any],
+              let content = (o["message"] as? [String: Any])?["content"] as? [[String: Any]] else { continue }
+        if let use = content.last(where: { $0["type"] as? String == "tool_use" && $0["name"] as? String == "AskUserQuestion" }) { return use["id"] as? String }
+    }
+    return nil
+}
+
+/// Claude Code does not stop this hook when the question is answered in its own dialog, so the transcript is the signal: once the call has a result, close the socket (Huddle drops the row) and leave.
+func watchForNativeAnswer(_ fd: Int32, _ path: String) {
+    guard !path.isEmpty else { return }
+    Thread.detachNewThread {
+        var id: String?
+        while true {
+            sleep(1)
+            let lines = transcriptTail(path)
+            if id == nil {
+                if let found = pendingQuestionId(lines), !lines.contains(where: { $0.contains("\"tool_use_id\":\"\(found)\"") }) { id = found }
+                continue
+            }
+            if lines.contains(where: { $0.contains("\"tool_use_id\":\"\(id!)\"") }) {
+                shutdown(fd, SHUT_RDWR)
+                exit(0)
+            }
+        }
+    }
+}
+
 guard let fd = connectWithLaunch(),
       var line = try? JSONEncoder().encode(request) else { exit(0) }
 line.append(10)
-guard writeAll(fd, line), let reply = readLine(fd),
+guard writeAll(fd, line) else { exit(0) }
+if late { watchForNativeAnswer(fd, transcript) }
+guard let reply = readLine(fd),
       let resp = try? JSONDecoder().decode(Response.self, from: reply) else { exit(0) }
 
 var out: [String: Any] = ["hookEventName": late ? "PermissionRequest" : "PreToolUse"]
