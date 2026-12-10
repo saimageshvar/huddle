@@ -1,0 +1,4 @@
+huddle pids: 86357 
+28484772 srw-------@ 1 saimageshvar  staff  0 30 Nov 15:29 /Users/saimageshvar/.huddle/gui.sock
+7aaa844cc9e76af674e77e532d5115a7e8e64a9f  /Users/saimageshvar/.claude/settings.json
+       0

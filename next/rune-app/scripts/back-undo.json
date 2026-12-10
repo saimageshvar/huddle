@@ -1,0 +1,5 @@
+[
+  {"t":0.3,"type":"key","name":"Enter","cmd":true,"shift":true},
+  {"t":2.0,"type":"key","name":"z","cmd":true},
+  {"t":3.5,"type":"mark","name":"end"}
+]

@@ -1,0 +1,8 @@
+[
+  {"t":0.4,"type":"move","key":"opt-1"},
+  {"t":0.9,"type":"mark","name":"on1"},
+  {"t":1.0,"type":"move","key":"opt-2"},
+  {"t":1.5,"type":"mark","name":"on2"},
+  {"t":1.6,"type":"move","x":20,"y":500},
+  {"t":2.1,"type":"mark","name":"off"}
+]
