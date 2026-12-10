@@ -87,7 +87,7 @@ struct InboxRow: View {
         case .cancelled: Text("Cancelled").font(.callout).foregroundColor(T.muted)
         case .released: Text("Released").font(.callout).foregroundColor(T.muted)
         default:
-            if call.parked { Text("Also in Claude Code").font(.callout).foregroundColor(T.muted) } else {
+            if call.late { Text("Also in Claude Code").font(.callout).foregroundColor(T.muted) } else {
             Tick { ClockBadge(text: clock(store.remaining(call)), warn: store.remaining(call) < 300) }
             }
         }

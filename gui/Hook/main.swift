@@ -31,6 +31,10 @@ func delegateToTUI() -> Never {
 let ui = (ProcessInfo.processInfo.environment["HUDDLE_UI"] ?? fileText(huddleHome + "/ui") ?? "gui").trimmingCharacters(in: .whitespacesAndNewlines)
 if ui == "tui" { late ? exit(0) : delegateToTUI() }
 
+/// dual: the PreToolUse hook steps aside, so Claude Code's dialog opens at once and the PermissionRequest hook offers the same question in Huddle; the first answer wins.
+let dual = (ProcessInfo.processInfo.environment["HUDDLE_MODE"] ?? fileText(huddleHome + "/mode") ?? "").trimmingCharacters(in: .whitespacesAndNewlines) == "dual"
+if dual && !late { exit(0) }
+
 func stepAside() -> Bool {
     let home = NSHomeDirectory()
     let away = home + "/.claude/away/state"

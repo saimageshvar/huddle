@@ -48,7 +48,9 @@ final class CallModel: ObservableObject, Identifiable {
     var lastAlert: Date
     let fd: Int32
     @Published var state = CallState.pending
-    var parked: Bool { request.late == true }
+    var late: Bool { request.late == true }
+    /// A late question that came after an idle release stays quiet: no window, sound or nag.
+    var parked = false
     @Published var q: [QState]
     @Published var tab = 0
     @Published var reviewEditing = Set<Int>()
@@ -360,9 +362,13 @@ final class Store: ObservableObject {
 
     func add(_ request: Request, fd: Int32) {
         let c = CallModel(request: request, fd: fd)
-        if request.late == true { calls.removeAll { $0.state == .released && $0.request.sessionId == request.sessionId } }
+        if c.late {
+            let before = calls.count
+            calls.removeAll { $0.state == .released && $0.request.sessionId == request.sessionId }
+            c.parked = calls.count != before
+        }
         calls.append(c)
-        if !c.parked, idleSeconds() >= idleReleaseSeconds {
+        if !c.late, idleSeconds() >= idleReleaseSeconds {
             c.state = .released
             shutdown(fd, SHUT_RDWR)
             if selected == nil { selected = c.id }
@@ -376,7 +382,7 @@ final class Store: ObservableObject {
 
     /// Closing the socket with no answer makes the hook exit quietly, so Claude Code draws its own dialog, which Remote Control shows.
     func release(_ c: CallModel) {
-        guard c.live, !c.parked else { return }
+        guard c.live, !c.late else { return }
         c.state = .released
         c.stopAgent()
         shutdown(c.fd, SHUT_RDWR)
@@ -412,7 +418,7 @@ final class Store: ObservableObject {
     func cancel(fd: Int32) {
         guard let c = calls.first(where: { $0.fd == fd }), c.live else { return }
         c.stopAgent()
-        if c.parked { remove(c); return }
+        if c.late { remove(c); return }
         c.state = .cancelled
         onChange?()
     }
@@ -428,7 +434,7 @@ final class Store: ObservableObject {
         for c in calls where c.live && now >= c.deadline { c.state = .expired; c.stopAgent(); expired = true }
         if expired { onChange?() }
         if idleSeconds() >= idleReleaseSeconds {
-            let idle = calls.filter { $0.live && !$0.parked }
+            let idle = calls.filter { $0.live && !$0.late }
             idle.forEach(release)
             if !idle.isEmpty { onChange?() }
         }
