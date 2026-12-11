@@ -64,7 +64,15 @@ private func setup() {
     var hooks = s["hooks"] as? [String: Any] ?? [:]
     var pre = hooks["PreToolUse"] as? [Any] ?? []
     var late = hooks["PermissionRequest"] as? [Any] ?? []
-    if !late.contains(where: isOurs) {
+    if late.contains(where: isOurs) {
+        let retimed = late.map { g -> Any in
+            guard isOurs(g), var grp = g as? [String: Any], var hs = grp["hooks"] as? [[String: Any]] else { return g }
+            for i in hs.indices { hs[i]["timeout"] = hookTimeoutSeconds }
+            grp["hooks"] = hs
+            return grp
+        }
+        if (retimed as NSArray) != (late as NSArray) { hooks["PermissionRequest"] = retimed; s["hooks"] = hooks; saveSettings(s) }
+    } else {
         late.append(["matcher": "AskUserQuestion", "hooks": [["type": "command", "command": hookLink, "timeout": hookTimeoutSeconds]]])
         hooks["PermissionRequest"] = late
         s["hooks"] = hooks
