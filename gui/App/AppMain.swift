@@ -318,7 +318,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     func callTime(_ c: CallModel) -> String {
         switch c.state {
         case .cancelled: return "Cancelled"
-        case .released: return "Released"
         default: return ""
         }
     }

@@ -25,7 +25,7 @@ struct Tile: View {
         VStack(spacing: 2) {
             Text(String(call.sessionName.prefix(2)).capitalized).font(.title3.bold())
             if !call.live {
-                Text(call.state == .cancelled ? "Cancelled" : "Released").font(.system(size: 10))
+                Text("Cancelled").font(.system(size: 10))
             }
         }
         .frame(width: 48, height: 52)

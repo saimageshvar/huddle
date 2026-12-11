@@ -39,7 +39,7 @@ struct ChatMsg: Identifiable {
     var pasted: [PastedText] = []
 }
 
-enum CallState { case pending, answered, cancelled, released }
+enum CallState { case pending, answered, cancelled }
 
 final class CallModel: ObservableObject, Identifiable {
     let id = UUID()
@@ -49,8 +49,6 @@ final class CallModel: ObservableObject, Identifiable {
     let fd: Int32
     @Published var state = CallState.pending
     var late: Bool { request.late == true }
-    /// A late question that came after an idle release stays quiet: no window, sound or nag.
-    var parked = false
     @Published var q: [QState]
     @Published var tab = 0
     @Published var reviewEditing = Set<Int>()
@@ -427,30 +425,10 @@ final class Store: ObservableObject {
 
     func add(_ request: Request, fd: Int32) {
         let c = CallModel(request: request, fd: fd)
-        if c.late {
-            let before = calls.count
-            calls.removeAll { $0.state == .released && $0.request.sessionId == request.sessionId }
-            c.parked = calls.count != before
-        }
         calls.append(c)
-        if !c.late, idleSeconds() >= idleReleaseSeconds {
-            c.state = .released
-            shutdown(fd, SHUT_RDWR)
-            if selected == nil { selected = c.id }
-            onChange?()
-            return
-        }
         if selected == nil { selected = c.id }
-        if !c.parked { onArrival?() }
+        onArrival?()
         onChange?()
-    }
-
-    /// Closing the socket with no answer makes the hook exit quietly, so Claude Code draws its own dialog, which Remote Control shows.
-    func release(_ c: CallModel) {
-        guard c.live, !c.late else { return }
-        c.state = .released
-        c.stopAgent()
-        shutdown(c.fd, SHUT_RDWR)
     }
 
     /// The `huddle://open` link on Claude Code's dialog: bring the question for that session forward.
@@ -494,13 +472,8 @@ final class Store: ObservableObject {
 
     private func tick() {
         now = Date()
-        if idleSeconds() >= idleReleaseSeconds {
-            let idle = calls.filter { $0.live && !$0.late }
-            idle.forEach(release)
-            if !idle.isEmpty { onChange?() }
-        }
         var nag = false
-        for c in calls where c.live && !c.parked && now.timeIntervalSince(c.lastAlert) >= Self.alertAfter { c.lastAlert = now; nag = true }
+        for c in calls where c.live && now.timeIntervalSince(c.lastAlert) >= Self.alertAfter { c.lastAlert = now; nag = true }
         if nag { onNag?() }
     }
 
@@ -509,10 +482,4 @@ final class Store: ObservableObject {
 
 extension CallState {
     var isFinished: Bool { self != .pending }
-}
-
-/// Seconds since the last key, click or mouse move. A file named fake-idle in the Huddle home overrides it, for tests.
-func idleSeconds() -> TimeInterval {
-    if let t = try? String(contentsOfFile: huddleHome + "/fake-idle", encoding: .utf8), let v = Double(t.trimmingCharacters(in: .whitespacesAndNewlines)) { return v }
-    return CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
 }

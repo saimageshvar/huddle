@@ -38,9 +38,6 @@ struct Response: Codable {
 let huddleHome = ProcessInfo.processInfo.environment["HUDDLE_HOME"] ?? NSHomeDirectory() + "/.huddle"
 let socketPath = huddleHome + "/gui.sock"
 
-private func envSeconds(_ key: String, _ fallback: Double) -> Double { Double(ProcessInfo.processInfo.environment[key] ?? "") ?? fallback }
-/// Keyboard and mouse idle time after which Huddle hands a question back to Claude Code's own dialog.
-let idleReleaseSeconds = envSeconds("HUDDLE_IDLE_RELEASE", 300)
 
 func withSockAddr<T>(_ path: String, _ body: (UnsafePointer<sockaddr>, socklen_t) -> T) -> T {
     var addr = sockaddr_un()

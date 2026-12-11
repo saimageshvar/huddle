@@ -63,7 +63,7 @@ struct InboxRow: View {
                 Text(call.request.branch.isEmpty ? call.repo : "\(call.request.branch) · \(call.repo)")
                     .font(.callout).foregroundColor(T.muted).lineLimit(1)
                 HStack(spacing: 4) {
-                    Text(dead ? call.shortId + (call.state == .cancelled ? " · agent gave up" : call.state == .released ? " · in Claude Code" : " · read-only")
+                    Text(dead ? call.shortId + (call.state == .cancelled ? " · agent gave up" : " · read-only")
                               : "\(call.shortId) · \(call.answeredCount) of \(call.q.count) answered")
                         .font(.callout).foregroundColor(T.muted)
                     if dead {
@@ -84,7 +84,6 @@ struct InboxRow: View {
     @ViewBuilder var trailing: some View {
         switch call.state {
         case .cancelled: Text("Cancelled").font(.callout).foregroundColor(T.muted)
-        case .released: Text("Released").font(.callout).foregroundColor(T.muted)
         default:
             if call.late { Text("Also in Claude Code").font(.callout).foregroundColor(T.muted) }
         }
