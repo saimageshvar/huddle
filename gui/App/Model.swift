@@ -260,6 +260,14 @@ final class CallModel: ObservableObject, Identifiable {
             _ = liveBubble(qi, create: r == -1)
             streamBuf[r, default: ""] += text
             queueFlush()
+        case ("chat", .split):
+            flushStream(all: true)
+            if var last = threads[qi].last, last.live {
+                last.live = false; last.tool = nil
+                threads[qi][threads[qi].count - 1] = last
+            }
+            threads[qi].append(ChatMsg(mine: false, text: "", live: true))
+            if LayoutState.shared.chatCollapsed { unread += 1 }
         case ("chat", .tool):
             if liveBubble(qi, create: r == -1) { var last = threads[qi][threads[qi].count - 1]; last.tool = text; threads[qi][threads[qi].count - 1] = last }
         case ("chat", .done):
@@ -271,6 +279,8 @@ final class CallModel: ObservableObject, Identifiable {
             reqs[r] = nil
         case (_, .delta):
             buffers[r, default: ""] += text
+        case (_, .split):
+            buffers[r, default: ""] += "\n\n"
         case ("note", .done), ("reason", .done):
             finishDraft(r, qi, rk)
         case (_, .error):
