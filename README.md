@@ -1,6 +1,6 @@
 # Huddle
 
-A native macOS window for Claude Code's `AskUserQuestion` prompts. When an agent stops to ask you something, Huddle opens an inbox window with the options, previews, a note per question and a side chat with an assistant that has read the session. Answer in any order, send a question back, or let the timer lapse and the agent falls back to its built-in dialog.
+A native macOS window for Claude Code's `AskUserQuestion` prompts. When an agent stops to ask you something, Huddle opens an inbox window with the options, previews, a note per question and a side chat with an assistant that has read the session. Answer in any order, send a question back.
 
 ## Install
 

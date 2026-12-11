@@ -83,13 +83,10 @@ struct InboxRow: View {
 
     @ViewBuilder var trailing: some View {
         switch call.state {
-        case .expired: Text("Expired").font(.callout).foregroundColor(T.muted)
         case .cancelled: Text("Cancelled").font(.callout).foregroundColor(T.muted)
         case .released: Text("Released").font(.callout).foregroundColor(T.muted)
         default:
-            if call.late { Text("Also in Claude Code").font(.callout).foregroundColor(T.muted) } else {
-            Tick { ClockBadge(text: clock(store.remaining(call)), warn: store.remaining(call) < 300) }
-            }
+            if call.late { Text("Also in Claude Code").font(.callout).foregroundColor(T.muted) }
         }
     }
 }

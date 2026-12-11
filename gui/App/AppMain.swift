@@ -317,12 +317,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     func callTime(_ c: CallModel) -> String {
         switch c.state {
-        case .expired: return "Expired"
         case .cancelled: return "Cancelled"
         case .released: return "Released"
-        default:
-            let left = store.remaining(c)
-            return (left < 300 ? "▲ " : "") + clock(left)
+        default: return ""
         }
     }
 

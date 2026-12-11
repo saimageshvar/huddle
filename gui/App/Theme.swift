@@ -265,18 +265,6 @@ struct AttachArea: View {
     }
 }
 
-/// The deadline mark shared by the inbox row and the call header, so both read the same.
-struct ClockBadge: View {
-    let text: String
-    var warn = false
-    var body: some View {
-        HStack(spacing: 4) {
-            Image(systemName: warn ? "exclamationmark.triangle.fill" : "clock").font(.caption)
-            Text(text).font(.callout.monospacedDigit())
-        }
-    }
-}
-
 /// Short UI motion that turns off with Reduce Motion; the divider drag never goes through it.
 enum Motion {
     static var quick: Animation? { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : .snappy(duration: 0.18) }

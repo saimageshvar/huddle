@@ -168,6 +168,8 @@ struct MsgView: View {
     @ObservedObject var call: CallModel
     let i: Int
     let msg: ChatMsg
+    @StateObject private var addedFlag = Flag()
+    private var added: Bool { addedFlag.on }
 
     var body: some View {
         if msg.mine { mine } else { theirs }
@@ -213,12 +215,15 @@ struct MsgView: View {
                                 NSPasteboard.general.setString(shown, forType: .string)
                             }
                             if call.live {
-                                small("Add to note", "square.and.pencil") {
+                                small(added ? "Added to note" : "Add to note", added ? "checkmark" : "square.and.pencil") {
                                     let n = call.q[i].note
                                     let add = noteSection(shown) ?? shown
                                     call.q[i].note = n.isEmpty ? add : n + "\n" + add
                                     call.noteTyped(i)
-                                }
+                                    call.cueNote(i, "Added to the note for Q\(i + 1)")
+                                    withAnimation(Motion.quick) { addedFlag.on = true }
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [addedFlag] in withAnimation(Motion.quick) { addedFlag.on = false } }
+                                }.foregroundColor(added ? T.accent : T.ink)
                             }
                             if call.live, let p = pick { pickButton(p) }
                         }

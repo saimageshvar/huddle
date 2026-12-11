@@ -38,13 +38,12 @@ struct ChatMsg: Identifiable {
     var pasted: [PastedText] = []
 }
 
-enum CallState { case pending, answered, expired, cancelled, released }
+enum CallState { case pending, answered, cancelled, released }
 
 final class CallModel: ObservableObject, Identifiable {
     let id = UUID()
     let request: Request
     let arrival = Date()
-    let deadline: Date
     var lastAlert: Date
     let fd: Int32
     @Published var state = CallState.pending
@@ -67,6 +66,7 @@ final class CallModel: ObservableObject, Identifiable {
     @Published var unread = 0
     @Published var kbFocus: [Int: Int] = [:]
     @Published var noteOpen: Set<Int> = []
+    @Published var noteCue: [Int: Int] = [:]
     var keyHandlers: [Int: (String) -> Bool] = [:]
     @Published var bigImage: String?
     private var dirPath: String?
@@ -75,11 +75,13 @@ final class CallModel: ObservableObject, Identifiable {
     private var nextReq = 0
     private var reqs: [Int: (q: Int, kind: String)] = [:]
     private var buffers: [Int: String] = [:]
+    private var streamBuf: [Int: String] = [:]
+    private var streamFlushQueued = false
+    private var lastChatQ = 0
 
     init(request: Request, fd: Int32) {
         self.request = request
         self.fd = fd
-        deadline = Date(timeIntervalSince1970: TimeInterval(request.deadline))
         lastAlert = arrival
         q = Array(repeating: QState(), count: request.questions.count)
         threads = Array(repeating: [], count: request.questions.count)
@@ -137,6 +139,7 @@ final class CallModel: ObservableObject, Identifiable {
         let id = nextReq
         nextReq += 1
         reqs[id] = (qi, kind)
+        if kind == "chat" { lastChatQ = qi }
         a.send(id, text, images: images)
         return true
     }
@@ -189,6 +192,14 @@ final class CallModel: ObservableObject, Identifiable {
         q[qi].note = old
         q[qi].noteBackup = nil
         q[qi].drafted = false
+        cueNote(qi, "Draft undone")
+    }
+
+    /// A note changed without the user typing in it: open the box and pulse it, and say so when the question pane is out of sight.
+    func cueNote(_ qi: Int, _ message: String) {
+        withAnimation(Motion.quick) { _ = noteOpen.insert(qi) }
+        noteCue[qi, default: 0] += 1
+        if LayoutState.shared.questionCollapsed || tab != qi && !single { flash = message }
     }
 
     func noteTyped(_ qi: Int) { q[qi].noteEdited = true; q[qi].drafted = false }
@@ -203,15 +214,59 @@ final class CallModel: ObservableObject, Identifiable {
         q[qi].drafting = false
     }
 
+    /// A turn the agent starts on its own, such as an advisor reporting back after the reply it was asked for ended, arrives with no request waiting.
+    private func target(_ r: Int) -> (Int, String)? {
+        if let t = reqs[r] { return t }
+        return r == -1 ? (lastChatQ, "chat") : nil
+    }
+
+    private func liveBubble(_ qi: Int, create: Bool) -> Bool {
+        if threads[qi].last?.live == true { return true }
+        guard create else { return false }
+        threads[qi].append(ChatMsg(mine: false, text: "", live: true))
+        return true
+    }
+
+    /// Streamed text reaches the bubble a few words at a time, so it grows in steps instead of letter by letter.
+    private func flushStream(all: Bool = false) {
+        streamFlushQueued = false
+        for (r, pending) in streamBuf where !pending.isEmpty {
+            guard let (qi, _) = target(r) else { streamBuf[r] = nil; continue }
+            var take = pending
+            if !all {
+                guard let cut = pending.lastIndex(where: { $0 == " " || $0 == "\n" }) else { continue }
+                take = String(pending[...cut])
+            }
+            guard liveBubble(qi, create: true) else { continue }
+            streamBuf[r] = String(pending.dropFirst(take.count))
+            var last = threads[qi][threads[qi].count - 1]
+            last.text += take
+            last.tool = nil
+            threads[qi][threads[qi].count - 1] = last
+        }
+        if all { streamBuf = [:] } else if streamBuf.values.contains(where: { !$0.isEmpty }) { queueFlush() }
+    }
+
+    private func queueFlush() {
+        guard !streamFlushQueued else { return }
+        streamFlushQueued = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in self?.flushStream() }
+    }
+
     private func handle(_ r: Int, _ kind: SideAgent.Kind, _ text: String) {
-        guard let (qi, rk) = reqs[r] else { return }
+        guard let (qi, rk) = target(r) else { return }
         switch (rk, kind) {
         case ("chat", .delta):
-            if var last = threads[qi].last, last.live { last.text += text; last.tool = nil; threads[qi][threads[qi].count - 1] = last }
+            _ = liveBubble(qi, create: r == -1)
+            streamBuf[r, default: ""] += text
+            queueFlush()
         case ("chat", .tool):
-            if var last = threads[qi].last, last.live { last.tool = text; threads[qi][threads[qi].count - 1] = last }
+            if liveBubble(qi, create: r == -1) { var last = threads[qi][threads[qi].count - 1]; last.tool = text; threads[qi][threads[qi].count - 1] = last }
         case ("chat", .done):
-            if var last = threads[qi].last, last.live { last.live = false; last.tool = nil; threads[qi][threads[qi].count - 1] = last }
+            flushStream(all: true)
+            guard var last = threads[qi].last, last.live else { reqs[r] = nil; break }
+            if r == -1 && last.text.isEmpty { threads[qi].removeLast(); break }
+            last.live = false; last.tool = nil; threads[qi][threads[qi].count - 1] = last
             if LayoutState.shared.chatCollapsed { unread += 1 }
             reqs[r] = nil
         case (_, .delta):
@@ -219,6 +274,7 @@ final class CallModel: ObservableObject, Identifiable {
         case ("note", .done), ("reason", .done):
             finishDraft(r, qi, rk)
         case (_, .error):
+            flushStream(all: true)
             fail(qi, rk, text)
             reqs[r] = nil
         default: break
@@ -240,6 +296,7 @@ final class CallModel: ObservableObject, Identifiable {
             q[qi].note = out
             q[qi].noteEdited = false
             q[qi].drafted = true
+            cueNote(qi, "Drafted a note for Q\(qi + 1)")
         } else {
             q[qi].reason = out
         }
@@ -253,6 +310,7 @@ final class CallModel: ObservableObject, Identifiable {
         sessionId = a.sessionId
         a.stop()
         agent = nil
+        flushStream(all: true)
         reqs = [:]
         buffers = [:]
         for k in threads.indices {
@@ -329,18 +387,6 @@ final class CallModel: ObservableObject, Identifiable {
         if !kept.isEmpty { b += "The user's answers to the other questions, to keep when you ask again:\n" + kept.joined(separator: "\n") + "\n" }
         return Response(kind: "reframe", answers: nil, annotations: nil, reason: b)
     }
-}
-
-/// The clock lives apart from Store so a tick redraws only the views that show a countdown.
-final class Ticker: ObservableObject {
-    static let shared = Ticker()
-    @Published var now = Date()
-}
-
-struct Tick<Content: View>: View {
-    @ObservedObject private var ticker = Ticker.shared
-    @ViewBuilder let content: () -> Content
-    var body: some View { _ = ticker.now; return content() }
 }
 
 final class Store: ObservableObject {
@@ -429,10 +475,6 @@ final class Store: ObservableObject {
 
     private func tick() {
         now = Date()
-        Ticker.shared.now = now
-        var expired = false
-        for c in calls where c.live && now >= c.deadline { c.state = .expired; c.stopAgent(); expired = true }
-        if expired { onChange?() }
         if idleSeconds() >= idleReleaseSeconds {
             let idle = calls.filter { $0.live && !$0.late }
             idle.forEach(release)
@@ -444,8 +486,6 @@ final class Store: ObservableObject {
     }
 
     static let alertAfter: TimeInterval = 300
-
-    func remaining(_ c: CallModel) -> TimeInterval { max(0, c.deadline.timeIntervalSince(now)) }
 }
 
 extension CallState {
@@ -456,9 +496,4 @@ extension CallState {
 func idleSeconds() -> TimeInterval {
     if let t = try? String(contentsOfFile: huddleHome + "/fake-idle", encoding: .utf8), let v = Double(t.trimmingCharacters(in: .whitespacesAndNewlines)) { return v }
     return CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
-}
-
-func clock(_ t: TimeInterval) -> String {
-    let s = Int(t)
-    return String(format: "%d:%02d", s / 60, s % 60)
 }

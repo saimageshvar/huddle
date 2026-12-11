@@ -91,7 +91,6 @@ struct DetailView: View {
             }.foregroundColor(T.muted)
             Spacer()
             if call.live {
-                Tick { ClockBadge(text: "\(max(1, Int(store.remaining(call) / 60))) min left", warn: store.remaining(call) < 300) }
                 OutlineButton(title: "Dismiss", icon: "xmark") { dismissQuestion() }.help("Drop the question so you can talk first (Esc twice)")
                 OutlineButton(title: "Send back…", icon: "arrow.uturn.left") { openSendBack() }
             }
@@ -123,7 +122,7 @@ struct DetailView: View {
     var banner: some View {
         Text(call.state == .cancelled ? "The agent closed this question. Read-only; dismiss it from the inbox when you are done."
              : call.state == .released ? "You were away, so this question went back to Claude Code's own dialog (answer it there, or from Remote Control). Read-only; dismiss it from the inbox when you are done."
-             : "This question expired. Read-only; dismiss it from the inbox when you are done.")
+             : "This question is closed. Read-only; dismiss it from the inbox when you are done.")
             .font(.callout).foregroundColor(T.muted)
             .frame(maxWidth: .infinity, alignment: .leading).padding(12).background(T.faint)
     }
@@ -484,7 +483,19 @@ struct OtherCard: View {
 struct NoteBox: View {
     @ObservedObject var call: CallModel
     let i: Int
+    @StateObject private var glowFlag = Flag()
+    private var glow: Bool { glowFlag.on }
     var body: some View {
+        box
+            .animation(Motion.quick, value: call.q[i].note.isEmpty)
+            .animation(Motion.quick, value: call.noteOpen.contains(i))
+            .onChange(of: call.noteCue[i]) { _ in
+                glowFlag.on = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [glowFlag] in withAnimation(.easeOut(duration: 1.6)) { glowFlag.on = false } }
+            }
+    }
+
+    @ViewBuilder var box: some View {
         let st = call.q[i]
         if st.note.isEmpty && !st.drafting && !call.noteOpen.contains(i) {
             HStack(spacing: 10) {
@@ -494,7 +505,7 @@ struct NoteBox: View {
                 Text("·").foregroundColor(T.muted)
                 DraftLink(call: call, i: i) { draft() }
                 Spacer()
-            }.padding(.vertical, 4)
+            }.padding(.vertical, 4).transition(.opacity)
         } else {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
@@ -518,6 +529,11 @@ struct NoteBox: View {
                     }
                 }
             }
+            .padding(8)
+            .background(RoundedRectangle(cornerRadius: 10).fill(T.accent.opacity(glow ? 0.16 : 0)))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(T.accent.opacity(glow ? 0.8 : 0), lineWidth: 1.5))
+            .padding(-8)
+            .transition(.opacity.combined(with: .scale(scale: 0.97, anchor: .top)))
         }
     }
 
