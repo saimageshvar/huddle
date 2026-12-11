@@ -529,10 +529,9 @@ struct NoteBox: View {
                     }
                 }
             }
-            .padding(8)
+            .padding(10)
             .background(RoundedRectangle(cornerRadius: 10).fill(T.accent.opacity(glow ? 0.16 : 0)))
             .overlay(RoundedRectangle(cornerRadius: 10).stroke(T.accent.opacity(glow ? 0.8 : 0), lineWidth: 1.5))
-            .padding(-8)
             .transition(.opacity.combined(with: .scale(scale: 0.97, anchor: .top)))
         }
     }

@@ -228,17 +228,14 @@ final class CallModel: ObservableObject, Identifiable {
         return true
     }
 
-    /// Streamed text reaches the bubble a few words at a time, so it grows in steps instead of letter by letter.
+    /// Text is shown at a steady pace that speeds up with the backlog, so network bursts never make the bubble jump and it grows a few characters per frame.
     private func flushStream(all: Bool = false) {
         streamFlushQueued = false
         for (r, pending) in streamBuf where !pending.isEmpty {
             guard let (qi, _) = target(r) else { streamBuf[r] = nil; continue }
-            var take = pending
-            if !all {
-                guard let cut = pending.lastIndex(where: { $0 == " " || $0 == "\n" }) else { continue }
-                take = String(pending[...cut])
-            }
+            let n = all ? pending.count : max(1, pending.count / 8)
             guard liveBubble(qi, create: true) else { continue }
+            let take = String(pending.prefix(n))
             streamBuf[r] = String(pending.dropFirst(take.count))
             var last = threads[qi][threads[qi].count - 1]
             last.text += take
@@ -251,11 +248,19 @@ final class CallModel: ObservableObject, Identifiable {
     private func queueFlush() {
         guard !streamFlushQueued else { return }
         streamFlushQueued = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in self?.flushStream() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / 40) { [weak self] in self?.flushStream() }
+    }
+
+    /// A message boundary waits until the text before it has been shown.
+    private func drainFirst(_ r: Int, _ kind: SideAgent.Kind, _ text: String) -> Bool {
+        guard !(streamBuf[r] ?? "").isEmpty else { return false }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / 40) { [weak self] in self?.handle(r, kind, text) }
+        return true
     }
 
     private func handle(_ r: Int, _ kind: SideAgent.Kind, _ text: String) {
         guard let (qi, rk) = target(r) else { return }
+        if rk == "chat", kind == .done || kind == .split || kind == .error, drainFirst(r, kind, text) { return }
         if kind == .done || kind == .error { waitingOn[qi] = nil }
         switch (rk, kind) {
         case ("chat", .delta):
