@@ -14,8 +14,6 @@ import (
 	"time"
 )
 
-// hookTimeout must match "timeout" in the hook's settings entry.
-const hookTimeout = 1200 * time.Second
 
 type Option struct {
 	Label       string `json:"label"`
@@ -38,7 +36,6 @@ type Request struct {
 	Title          string     `json:"title"`
 	Branch         string     `json:"branch"`
 	Questions      []Question `json:"questions"`
-	Deadline       int64      `json:"deadline"`
 	HookPID        int        `json:"hook_pid"`
 }
 
@@ -88,7 +85,6 @@ func runHook() {
 		SessionID: in.SessionID, Cwd: in.Cwd, TranscriptPath: in.TranscriptPath,
 		Title: sessionTitle(in.TranscriptPath), Branch: gitBranch(in.Cwd),
 		Questions: input.Questions,
-		Deadline:  time.Now().Add(hookTimeout - 20*time.Second).Unix(),
 		HookPID:   os.Getpid(),
 	}
 	if writeJSON(filepath.Join(dir, "request.json"), req) != nil {

@@ -112,7 +112,6 @@ type model struct {
 	threadOff  int // lines scrolled up from the bottom
 	md         map[string]string
 	flash      string
-	expired    bool
 }
 
 type tickMsg time.Time
@@ -211,7 +210,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.flash != "" && time.Since(m.flashAt) > 4*time.Second {
 			m.flash = ""
 		}
-		if m.timeLeft() <= 0 || !alive(m.req.HookPID) { // the asking session stopped waiting: just close
+		if !alive(m.req.HookPID) { // the asking session stopped waiting: just close
 			m.stopAgent()
 			return m, tea.Quit
 		}
@@ -272,7 +271,6 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, m.toInput(msg)
 }
 
-func (m *model) timeLeft() time.Duration { return time.Until(time.Unix(m.req.Deadline, 0)) }
 
 func alive(pid int) bool { return pid <= 0 || syscall.Kill(pid, 0) == nil }
 
@@ -671,9 +669,6 @@ func (m *model) answeredCount() (n int) {
 }
 
 func (m *model) submit() tea.Cmd {
-	if m.expired {
-		return nil
-	}
 	if m.drafting() && !m.sendAnyway {
 		m.sendAnyway = true
 		m.flashAt, m.flash = time.Now(), "Notes are still drafting. Send again to send without them."
@@ -1178,9 +1173,6 @@ func (m *model) View() tea.View {
 	v.ProgramStatus = &tea.ProgramStatus{State: tea.ProgramStateBlocked, App: "huddle", Kind: tea.ProgramStatusKindQuestion,
 		Title: "Question waiting", Message: m.req.Questions[0].Question}
 	v.WindowTitle = "huddle · " + filepath.Base(m.req.Cwd)
-	if m.expired {
-		v.ProgramStatus = &tea.ProgramStatus{State: tea.ProgramStateError, App: "huddle", Message: "The agent stopped waiting"}
-	}
 	if m.w == 0 {
 		return v
 	}
@@ -1222,13 +1214,6 @@ func (m *model) View() tea.View {
 	m.frame = strings.Split(content, "\n")
 	v.SetContent(m.highlight(content))
 	v.MouseMode = tea.MouseModeAllMotion
-	if left := m.timeLeft(); !m.expired {
-		state := tea.ProgressBarDefault
-		if left < 5*time.Minute {
-			state = tea.ProgressBarWarning
-		}
-		v.ProgressBar = &tea.ProgressBar{State: state, Value: max(1, int(100*left/hookTimeout))}
-	}
 	return v
 }
 
@@ -1247,14 +1232,6 @@ func (m *model) viewHeader() string {
 		left += p.muted.Render(" · " + m.req.Title)
 	}
 	var right string
-	switch left := m.timeLeft(); {
-	case m.expired:
-		right = p.bad.Bold(true).Render("✗ time is up")
-	case left < 5*time.Minute:
-		right = p.warn.Bold(true).Render(fmt.Sprintf("▲ %s left · send soon", fmtDur(left)))
-	default:
-		right = fmtDur(left) + " left"
-	}
 	if m.scr == scrQuestion || m.scr == scrReview {
 		sb, keys := icBack+" Send back…", "? Keys"
 		if !m.wide() {
