@@ -51,7 +51,8 @@ private func isTUI(_ group: Any) -> Bool {
     return hs.contains { ($0["command"] as? String)?.hasSuffix("huddle hook") == true }
 }
 
-private let hookTimeoutSeconds = Int(holdSeconds) + 30
+/// Claude Code kills a hook when its timeout passes, and the setting is the only ceiling, so it sits a week out.
+private let hookTimeoutSeconds = 604_800
 
 private func setup() {
     let me = helperPath()

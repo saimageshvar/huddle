@@ -63,7 +63,7 @@ func promptResource(_ name: String) -> String {
 /// A headless `claude -p` over stream-json, one per question call, started on first use. It runs in its own
 /// process group so stopping it also takes down anything it spawned.
 final class SideAgent {
-    enum Kind { case delta, split, tool, done, error }
+    enum Kind { case delta, split, tool, waiting, done, error }
     let model: String
     let effort: String
     private(set) var sessionId: String
@@ -152,6 +152,9 @@ final class SideAgent {
         var buf = Data()
         var chunk = [UInt8](repeating: 0, count: 65536)
         var textSeen = false
+        var openAgents: [String: String] = [:]
+        var backgroundAgents = Set<String>()
+        var waitingShown = false
         while true {
             let n = Darwin.read(fd, &chunk, chunk.count)
             if n <= 0 { break }
@@ -161,7 +164,14 @@ final class SideAgent {
                 buf.removeSubrange(buf.startIndex...nl)
                 guard let e = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any] else { continue }
                 let req = head()
-                switch e["type"] as? String {
+                let kindOfEvent = e["type"] as? String
+                if req == -1, waitingShown, kindOfEvent == "stream_event" || kindOfEvent == "assistant" {
+                    waitingShown = false
+                    openAgents = [:]
+                    backgroundAgents = []
+                    emit(-1, .waiting, "")
+                }
+                switch kindOfEvent {
                 case "system":
                     if let s = e["session_id"] as? String, !s.isEmpty { sessionId = s }
                 case "stream_event":
@@ -177,12 +187,26 @@ final class SideAgent {
                 case "assistant":
                     let content = (e["message"] as? [String: Any])?["content"] as? [[String: Any]] ?? []
                     for c in content where c["type"] as? String == "tool_use" {
+                        if ["Agent", "Task"].contains(c["name"] as? String ?? ""), let id = c["id"] as? String {
+                            let input = c["input"] as? [String: Any] ?? [:]
+                            openAgents[id] = input["subagent_type"] as? String ?? "a helper agent"
+                            if input["run_in_background"] as? Bool == true { backgroundAgents.insert(id) }
+                        }
                         emit(req, .tool, SideAgent.toolLabel(c["name"] as? String ?? "", c["input"] as? [String: Any] ?? [:]))
+                    }
+                case "user":
+                    let content = (e["message"] as? [String: Any])?["content"] as? [[String: Any]] ?? []
+                    for c in content where c["type"] as? String == "tool_result" {
+                        if let id = c["tool_use_id"] as? String, !backgroundAgents.contains(id) { openAgents[id] = nil }
                     }
                 case "result":
                     lock.lock(); if !queue.isEmpty { queue.removeFirst() }; lock.unlock()
                     textSeen = false
                     if e["is_error"] as? Bool == true { emit(req, .error, e["result"] as? String ?? "Error") } else { emit(req, .done, "") }
+                    if let who = openAgents.values.first, e["is_error"] as? Bool != true {
+                        waitingShown = true
+                        emit(-1, .waiting, who)
+                    }
                 default: break
                 }
             }

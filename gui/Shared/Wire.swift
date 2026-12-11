@@ -20,12 +20,11 @@ struct Request: Codable {
     var title: String
     var branch: String
     var questions: [Question]
-    var deadline: Int64
     var hookPid: Int32
     var late: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case sessionId = "session_id", cwd, transcriptPath = "transcript_path", title, branch, questions, deadline, hookPid = "hook_pid", late
+        case sessionId = "session_id", cwd, transcriptPath = "transcript_path", title, branch, questions, hookPid = "hook_pid", late
     }
 }
 
@@ -40,8 +39,6 @@ let huddleHome = ProcessInfo.processInfo.environment["HUDDLE_HOME"] ?? NSHomeDir
 let socketPath = huddleHome + "/gui.sock"
 
 private func envSeconds(_ key: String, _ fallback: Double) -> Double { Double(ProcessInfo.processInfo.environment[key] ?? "") ?? fallback }
-/// How long a question waits in Huddle (a week, in effect until answered); the hook's "timeout" in settings.json must be at least this.
-let holdSeconds = envSeconds("HUDDLE_TIMEOUT", 604800)
 /// Keyboard and mouse idle time after which Huddle hands a question back to Claude Code's own dialog.
 let idleReleaseSeconds = envSeconds("HUDDLE_IDLE_RELEASE", 300)
 

@@ -87,7 +87,7 @@ let cwd = input["cwd"] as? String ?? ""
 let transcript = input["transcript_path"] as? String ?? ""
 let request = Request(sessionId: sid, cwd: cwd, transcriptPath: transcript, title: sessionTitle(transcript),
                       branch: gitBranch(cwd), questions: questions,
-                      deadline: Int64(Date().timeIntervalSince1970 + holdSeconds - min(20, holdSeconds / 10)), hookPid: getpid(), late: late ? true : nil)
+                      hookPid: getpid(), late: late ? true : nil)
 
 func launchApp() {
     let exe = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()

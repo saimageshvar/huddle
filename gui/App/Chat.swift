@@ -13,6 +13,8 @@ struct ChatPane: View {
     @ObservedObject var prefs = PrefsObject.shared
     @ObservedObject var layout = LayoutState.shared
 
+    @StateObject private var follow = FollowState()
+
     var thread: [ChatMsg] { call.threads[i] }
     var busy: Bool { thread.last?.live == true }
 
@@ -47,19 +49,41 @@ struct ChatPane: View {
     var pickers: some View { ModelPicker() }
 
     var messages: some View {
-        ScrollViewReader { proxy in
+        _ = ScrollIntent.shared
+        return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
                     if thread.isEmpty {
                         Text("Ask the assistant about this question. It has read the conversation.").foregroundColor(T.muted)
                     }
                     ForEach(thread) { m in MsgView(call: call, i: i, msg: m) }
+                    if let who = call.waitingOn[i], !busy {
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small)
+                            Text("Waiting for \(who) to report back…").foregroundColor(T.muted)
+                        }.padding(.leading, 36)
+                    }
                     if !busy && call.live { chips }
                     Color.clear.frame(height: 1).id("end")
                 }.padding(16)
             }
-            .onChange(of: thread.last?.text) { _, _ in proxy.scrollTo("end") }
-            .onChange(of: thread.count) { _, _ in proxy.scrollTo("end") }
+            .onScrollGeometryChange(for: CGFloat.self) { g in g.contentSize.height - g.contentOffset.y - g.containerSize.height } action: { _, away in
+                if ScrollIntent.shared.userIsScrolling { follow.on = away < 40 }
+            }
+            .onChange(of: thread.last?.text) { _, _ in if follow.on { proxy.scrollTo("end") } }
+            .onChange(of: thread.count) { _, _ in
+                if thread.last?.mine == true { follow.on = true }
+                if follow.on { proxy.scrollTo("end") }
+            }
+            .overlay(alignment: .bottom) {
+                if !follow.on && (busy || call.waitingOn[i] != nil) {
+                    Button { follow.on = true; withAnimation(Motion.quick) { proxy.scrollTo("end") } } label: {
+                        HStack(spacing: 4) { Image(systemName: "arrow.down"); Text("Latest") }
+                            .font(.caption.weight(.semibold)).padding(.horizontal, 10).padding(.vertical, 5)
+                            .foregroundColor(T.inkText).background(Capsule().fill(T.ink))
+                    }.buttonStyle(.plain).pointer().padding(.bottom, 10).transition(.opacity)
+                }
+            }
         }
     }
 
@@ -104,9 +128,42 @@ struct ChatPane: View {
                         .contentShape(RoundedRectangle(cornerRadius: 10))
                 }.buttonStyle(.plain).pointer().help("Stop the answer")
             }
+            sendButton
         }
         .padding(12)
         .disabled(!call.live)
+    }
+}
+
+extension ChatPane {
+    var canSend: Bool {
+        let key = "q\(i).chat"
+        return !call.q[i].input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !(call.attachments[key] ?? []).isEmpty || !(call.pastes[key] ?? []).isEmpty
+    }
+
+    var sendButton: some View {
+        Button { call.sendChat(i, call.q[i].input) } label: {
+            Image(systemName: "arrow.up").font(.system(size: 14, weight: .bold)).frame(width: 38, height: 38)
+                .foregroundColor(T.inkText)
+                .background(RoundedRectangle(cornerRadius: 10).fill(T.ink))
+                .contentShape(RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(.plain).pointer(active: canSend).opacity(canSend ? 1 : 0.35)
+        .disabled(!canSend).help("Send (Enter)")
+    }
+}
+
+/// Whether the chat should keep following new text: it stops once the reader scrolls up and resumes at the bottom.
+final class FollowState: ObservableObject { @Published var on = true }
+
+/// Tells a scroll the reader made from one the view made itself, by watching wheel and trackpad events.
+final class ScrollIntent {
+    static let shared = ScrollIntent()
+    private var last = Date.distantPast
+    var userIsScrolling: Bool { Date().timeIntervalSince(last) < 0.6 }
+    private init() {
+        NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [self] e in last = Date(); return e }
     }
 }
 

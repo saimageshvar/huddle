@@ -67,6 +67,7 @@ final class CallModel: ObservableObject, Identifiable {
     @Published var kbFocus: [Int: Int] = [:]
     @Published var noteOpen: Set<Int> = []
     @Published var noteCue: [Int: Int] = [:]
+    @Published var waitingOn: [Int: String] = [:]
     var keyHandlers: [Int: (String) -> Bool] = [:]
     @Published var bigImage: String?
     private var dirPath: String?
@@ -255,11 +256,14 @@ final class CallModel: ObservableObject, Identifiable {
 
     private func handle(_ r: Int, _ kind: SideAgent.Kind, _ text: String) {
         guard let (qi, rk) = target(r) else { return }
+        if kind == .done || kind == .error { waitingOn[qi] = nil }
         switch (rk, kind) {
         case ("chat", .delta):
             _ = liveBubble(qi, create: r == -1)
             streamBuf[r, default: ""] += text
             queueFlush()
+        case ("chat", .waiting):
+            waitingOn[qi] = text.isEmpty ? nil : text
         case ("chat", .split):
             flushStream(all: true)
             if var last = threads[qi].last, last.live {
@@ -279,6 +283,7 @@ final class CallModel: ObservableObject, Identifiable {
             reqs[r] = nil
         case (_, .delta):
             buffers[r, default: ""] += text
+        case (_, .waiting): break
         case (_, .split):
             buffers[r, default: ""] += "\n\n"
         case ("note", .done), ("reason", .done):
@@ -321,6 +326,7 @@ final class CallModel: ObservableObject, Identifiable {
         a.stop()
         agent = nil
         flushStream(all: true)
+        waitingOn = [:]
         reqs = [:]
         buffers = [:]
         for k in threads.indices {
