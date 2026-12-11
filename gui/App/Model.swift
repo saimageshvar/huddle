@@ -32,6 +32,7 @@ struct ChatMsg: Identifiable {
     var text: String
     let time = Date()
     var live = false
+    var req: Int? = nil
     var failed = false
     var tool: String? = nil
     var images: [String] = []
@@ -126,7 +127,7 @@ final class CallModel: ObservableObject, Identifiable {
 
     // MARK: side agent
 
-    private func ask(_ qi: Int, _ kind: String, _ text: String, images: [String] = []) -> Bool {
+    private func ask(_ qi: Int, _ kind: String, _ text: String, images: [String] = []) -> Int? {
         if let a = agent, a.model != Prefs.model || a.effort != Prefs.effort {
             sessionId = a.sessionId
             a.stop()
@@ -136,13 +137,13 @@ final class CallModel: ObservableObject, Identifiable {
             agent = SideAgent(request: request, model: Prefs.model, effort: Prefs.effort, resume: sessionId)
             agent?.onEvent = { [weak self] r, k, t in self?.handle(r, k, t) }
         }
-        guard let a = agent else { return false }
+        guard let a = agent else { return nil }
         let id = nextReq
         nextReq += 1
         reqs[id] = (qi, kind)
         if kind == "chat" { lastChatQ = qi }
         a.send(id, text, images: images)
-        return true
+        return id
     }
 
     func askAdvisor(_ qi: Int) {
@@ -167,15 +168,19 @@ final class CallModel: ObservableObject, Identifiable {
         threads[qi].append(ChatMsg(mine: false, text: "", live: true))
         q[qi].input = ""
         attachments["q\(qi).chat"] = nil
-        if !ask(qi, "chat", "[Q\(qi + 1): \(header(qi))] \(body)", images: paths) { fail(qi, "chat", "Could not start the assistant. Is the claude command installed?") }
+        if let id = ask(qi, "chat", "[Q\(qi + 1): \(header(qi))] \(body)", images: paths) {
+            threads[qi][threads[qi].count - 1].req = id
+        } else {
+            fail(qi, "chat", "Could not start the assistant. Is the claude command installed?")
+        }
     }
 
     func draftNote(_ qi: Int) {
-        guard live, !q[qi].drafting, !threads[qi].isEmpty, threads[qi].last?.live != true else { return }
+        guard live, !q[qi].drafting, !threads[qi].isEmpty, !threads[qi].contains(where: { $0.live }) else { return }
         q[qi].drafting = true
         q[qi].draftedAt = threads[qi].count
         let ans = answerText(qi)
-        if !ask(qi, "note", "[DRAFT NOTE Q\(qi + 1): \(header(qi))] (user's current answer: \(ans.isEmpty ? "none yet" : ans)) Write the note.") {
+        if ask(qi, "note", "[DRAFT NOTE Q\(qi + 1): \(header(qi))] (user's current answer: \(ans.isEmpty ? "none yet" : ans)) Write the note.") == nil {
             fail(qi, "note", "Could not start the assistant.")
         }
     }
@@ -183,7 +188,7 @@ final class CallModel: ObservableObject, Identifiable {
     func draftReason(_ qi: Int) {
         guard live, !q[qi].drafting, !threads[qi].isEmpty else { return }
         q[qi].drafting = true
-        if !ask(qi, "reason", "[DRAFT REASON Q\(qi + 1): \(header(qi))] Write why question \(qi + 1) should be asked differently.") {
+        if ask(qi, "reason", "[DRAFT REASON Q\(qi + 1): \(header(qi))] Write why question \(qi + 1) should be asked differently.") == nil {
             fail(qi, "reason", "Could not start the assistant.")
         }
     }
@@ -205,10 +210,9 @@ final class CallModel: ObservableObject, Identifiable {
 
     func noteTyped(_ qi: Int) { q[qi].noteEdited = true; q[qi].drafted = false }
 
-    private func fail(_ qi: Int, _ kind: String, _ text: String) {
-        if kind == "chat", var last = threads[qi].last, last.live {
-            last.text = text; last.live = false; last.failed = true
-            threads[qi][threads[qi].count - 1] = last
+    private func fail(_ qi: Int, _ kind: String, _ text: String, req: Int? = nil) {
+        if kind == "chat", let i = req.flatMap({ bubbleIndex(qi, $0, create: false) }) ?? threads[qi].lastIndex(where: { $0.live }) {
+            threads[qi][i].text = text; threads[qi][i].live = false; threads[qi][i].failed = true
         } else {
             flash = text
         }
@@ -221,11 +225,12 @@ final class CallModel: ObservableObject, Identifiable {
         return r == -1 ? (lastChatQ, "chat") : nil
     }
 
-    private func liveBubble(_ qi: Int, create: Bool) -> Bool {
-        if threads[qi].last?.live == true { return true }
-        guard create else { return false }
-        threads[qi].append(ChatMsg(mine: false, text: "", live: true))
-        return true
+    /// The bubble a request is writing into; a reply goes to the message that caused it even when later messages already have bubbles below.
+    private func bubbleIndex(_ qi: Int, _ r: Int, create: Bool) -> Int? {
+        if let i = threads[qi].lastIndex(where: { $0.live && $0.req == r }) { return i }
+        guard create else { return nil }
+        threads[qi].append(ChatMsg(mine: false, text: "", live: true, req: r))
+        return threads[qi].count - 1
     }
 
     /// Text is shown at a steady pace that speeds up with the backlog, so network bursts never make the bubble jump and it grows a few characters per frame.
@@ -234,13 +239,11 @@ final class CallModel: ObservableObject, Identifiable {
         for (r, pending) in streamBuf where !pending.isEmpty {
             guard let (qi, _) = target(r) else { streamBuf[r] = nil; continue }
             let n = all ? pending.count : max(1, pending.count / 8)
-            guard liveBubble(qi, create: true) else { continue }
+            guard let i = bubbleIndex(qi, r, create: true) else { continue }
             let take = String(pending.prefix(n))
             streamBuf[r] = String(pending.dropFirst(take.count))
-            var last = threads[qi][threads[qi].count - 1]
-            last.text += take
-            last.tool = nil
-            threads[qi][threads[qi].count - 1] = last
+            threads[qi][i].text += take
+            threads[qi][i].tool = nil
         }
         if all { streamBuf = [:] } else if streamBuf.values.contains(where: { !$0.isEmpty }) { queueFlush() }
     }
@@ -261,31 +264,27 @@ final class CallModel: ObservableObject, Identifiable {
     private func handle(_ r: Int, _ kind: SideAgent.Kind, _ text: String) {
         guard let (qi, rk) = target(r) else { return }
         if rk == "chat", kind == .done || kind == .split || kind == .error, drainFirst(r, kind, text) { return }
-        if kind == .done || kind == .error { waitingOn[qi] = nil }
+        if kind == .error { waitingOn[qi] = nil }
         switch (rk, kind) {
         case ("chat", .delta):
-            _ = liveBubble(qi, create: r == -1)
             streamBuf[r, default: ""] += text
             queueFlush()
         case ("chat", .waiting):
             waitingOn[qi] = text.isEmpty ? nil : text
         case ("chat", .split):
-            flushStream(all: true)
-            if var last = threads[qi].last, last.live {
-                last.live = false; last.tool = nil
-                threads[qi][threads[qi].count - 1] = last
+            if let i = bubbleIndex(qi, r, create: false) {
+                threads[qi][i].live = false; threads[qi][i].tool = nil
+                threads[qi].insert(ChatMsg(mine: false, text: "", live: true, req: r), at: i + 1)
             }
-            threads[qi].append(ChatMsg(mine: false, text: "", live: true))
             if LayoutState.shared.chatCollapsed { unread += 1 }
         case ("chat", .tool):
-            if liveBubble(qi, create: r == -1) { var last = threads[qi][threads[qi].count - 1]; last.tool = text; threads[qi][threads[qi].count - 1] = last }
+            if let i = bubbleIndex(qi, r, create: r == -1) { threads[qi][i].tool = text }
         case ("chat", .done):
-            flushStream(all: true)
-            guard var last = threads[qi].last, last.live else { reqs[r] = nil; break }
-            if r == -1 && last.text.isEmpty { threads[qi].removeLast(); break }
-            last.live = false; last.tool = nil; threads[qi][threads[qi].count - 1] = last
-            if LayoutState.shared.chatCollapsed { unread += 1 }
             reqs[r] = nil
+            guard let i = bubbleIndex(qi, r, create: false) else { break }
+            if r == -1 && threads[qi][i].text.isEmpty { threads[qi].remove(at: i); break }
+            threads[qi][i].live = false; threads[qi][i].tool = nil
+            if LayoutState.shared.chatCollapsed { unread += 1 }
         case (_, .delta):
             buffers[r, default: ""] += text
         case (_, .waiting): break
@@ -294,8 +293,7 @@ final class CallModel: ObservableObject, Identifiable {
         case ("note", .done), ("reason", .done):
             finishDraft(r, qi, rk)
         case (_, .error):
-            flushStream(all: true)
-            fail(qi, rk, text)
+            fail(qi, rk, text, req: r)
             reqs[r] = nil
         default: break
         }
@@ -335,10 +333,10 @@ final class CallModel: ObservableObject, Identifiable {
         reqs = [:]
         buffers = [:]
         for k in threads.indices {
-            if var last = threads[k].last, last.live {
-                last.live = false
-                last.text += last.text.isEmpty ? "(stopped)" : "\n\n(stopped)"
-                threads[k][threads[k].count - 1] = last
+            for j in threads[k].indices where threads[k][j].live {
+                threads[k][j].live = false
+                threads[k][j].tool = nil
+                threads[k][j].text += threads[k][j].text.isEmpty ? "(stopped)" : "\n\n(stopped)"
             }
             q[k].drafting = false
         }
@@ -483,7 +481,7 @@ final class Store: ObservableObject {
     }
 
     func cancel(fd: Int32) {
-        guard let c = calls.first(where: { $0.fd == fd }), c.live else { return }
+        guard let c = calls.first(where: { $0.fd == fd && $0.live }) else { return }
         c.stopAgent()
         if c.late { remove(c); return }
         c.state = .cancelled

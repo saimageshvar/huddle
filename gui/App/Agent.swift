@@ -70,6 +70,9 @@ final class SideAgent {
     private var pid: pid_t = 0
     private var stdinFd: Int32 = -1
     private var queue: [Int] = []
+    private var commands: [String: Int] = [:]
+    private var active = -1
+    private var lifecycleSeen = false
     private let lock = NSLock()
     var onEvent: ((Int, Kind, String) -> Void)?
 
@@ -80,7 +83,7 @@ final class SideAgent {
         sessionId = resume
         var args = ["-p", "--name", "huddle [Hdl]", "--model", model, "--effort", effort,
                     "--input-format", "stream-json", "--output-format", "stream-json",
-                    "--verbose", "--include-partial-messages",
+                    "--verbose", "--include-partial-messages", "--replay-user-messages",
                     "--permission-mode", "bypassPermissions",
                     "--append-system-prompt", agentPrompt(request)]
         if !request.transcriptPath.isEmpty { args += ["--add-dir", (request.transcriptPath as NSString).deletingLastPathComponent] }
@@ -120,7 +123,8 @@ final class SideAgent {
     }
 
     func send(_ req: Int, _ text: String, images: [String] = []) {
-        lock.lock(); queue.append(req); lock.unlock()
+        let uuid = UUID().uuidString.lowercased()
+        lock.lock(); queue.append(req); commands[uuid] = req; lock.unlock()
         var content: Any = text
         if !images.isEmpty {
             var blocks: [[String: Any]] = [["type": "text", "text": text]]
@@ -131,7 +135,7 @@ final class SideAgent {
             }
             content = blocks
         }
-        let msg: [String: Any] = ["type": "user", "message": ["role": "user", "content": content]]
+        let msg: [String: Any] = ["type": "user", "uuid": uuid, "message": ["role": "user", "content": content]]
         guard var data = try? JSONSerialization.data(withJSONObject: msg) else { return }
         data.append(10)
         if !writeAll(stdinFd, data) { emit(req, .error, "Could not reach the assistant.") }
@@ -146,7 +150,11 @@ final class SideAgent {
         DispatchQueue.main.async { [weak self] in self?.onEvent?(req, kind, text) }
     }
 
-    private func head() -> Int { lock.lock(); defer { lock.unlock() }; return queue.first ?? -1 }
+    /// The request whose turn is running: the CLI reports when each message starts and completes, so a reply never lands on a message sent later.
+    private func head() -> Int {
+        lock.lock(); defer { lock.unlock() }
+        return lifecycleSeen ? active : (queue.first ?? -1)
+    }
 
     private func read(_ fd: Int32) {
         var buf = Data()
@@ -172,6 +180,19 @@ final class SideAgent {
                     emit(-1, .waiting, "")
                 }
                 switch kindOfEvent {
+                case "command_lifecycle":
+                    lock.lock()
+                    lifecycleSeen = true
+                    let id = e["command_uuid"] as? String ?? ""
+                    switch e["state"] as? String {
+                    case "started": active = commands[id] ?? -1
+                    case "completed":
+                        if let r = commands[id] { queue.removeAll { $0 == r } }
+                        commands[id] = nil
+                        if commands.values.contains(active) == false { active = -1 }
+                    default: break
+                    }
+                    lock.unlock()
                 case "system":
                     if let s = e["session_id"] as? String, !s.isEmpty { sessionId = s }
                 case "stream_event":
@@ -200,7 +221,7 @@ final class SideAgent {
                         if let id = c["tool_use_id"] as? String, !backgroundAgents.contains(id) { openAgents[id] = nil }
                     }
                 case "result":
-                    lock.lock(); if !queue.isEmpty { queue.removeFirst() }; lock.unlock()
+                    lock.lock(); if !lifecycleSeen, !queue.isEmpty { queue.removeFirst() }; lock.unlock()
                     textSeen = false
                     if e["is_error"] as? Bool == true { emit(req, .error, e["result"] as? String ?? "Error") } else { emit(req, .done, "") }
                     if let who = openAgents.values.first, e["is_error"] as? Bool != true {

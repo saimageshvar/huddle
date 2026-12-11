@@ -16,7 +16,7 @@ struct ChatPane: View {
     @StateObject private var follow = FollowState()
 
     var thread: [ChatMsg] { call.threads[i] }
-    var busy: Bool { thread.last?.live == true }
+    var busy: Bool { thread.contains { $0.live } }
 
     var body: some View {
         VStack(spacing: 0) {
