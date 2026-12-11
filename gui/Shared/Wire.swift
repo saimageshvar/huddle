@@ -40,8 +40,8 @@ let huddleHome = ProcessInfo.processInfo.environment["HUDDLE_HOME"] ?? NSHomeDir
 let socketPath = huddleHome + "/gui.sock"
 
 private func envSeconds(_ key: String, _ fallback: Double) -> Double { Double(ProcessInfo.processInfo.environment[key] ?? "") ?? fallback }
-/// How long a question waits in Huddle; the hook's "timeout" in settings.json must be at least this.
-let holdSeconds = envSeconds("HUDDLE_TIMEOUT", 1200)
+/// How long a question waits in Huddle (a week, in effect until answered); the hook's "timeout" in settings.json must be at least this.
+let holdSeconds = envSeconds("HUDDLE_TIMEOUT", 604800)
 /// Keyboard and mouse idle time after which Huddle hands a question back to Claude Code's own dialog.
 let idleReleaseSeconds = envSeconds("HUDDLE_IDLE_RELEASE", 300)
 
