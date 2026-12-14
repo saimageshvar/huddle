@@ -68,6 +68,8 @@ enum Lab: String, CaseIterable, Identifiable {
     /// Text added to the assistant's instructions while the flag is on; sent with the next chat message, because a resumed session keeps its original system prompt.
     var promptSection: String? {
         switch self {
+        case .intentChat:
+            return "- Act on intent: when a message implies changes in the app (\"a, and tell it to keep the old API\", \"go with your pick and note the caveat\"), make every change it implies with the huddle tools in this one turn (pick, Something else text, note), without asking first, then confirm in one short line. Keep the user's own words in notes. Ask only when the intent is truly ambiguous."
         default: return nil
         }
     }

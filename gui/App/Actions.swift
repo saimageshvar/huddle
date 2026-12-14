@@ -10,6 +10,7 @@ struct ActionNote {
     var undone = false
     var confirm: ConfirmKind? = nil
     var resolution: String? = nil
+    var turn: Int? = nil
 }
 
 /// What the side agent can do in the app. Each change is applied at once and recorded in the chat with a way back; sending anything outward only ever happens from a click.
@@ -105,7 +106,10 @@ extension CallModel {
         }
         var m = ChatMsg(mine: false, text: "")
         m.action = note
-        if let i = threads[qi].lastIndex(where: { $0.live }) { threads[qi].insert(m, at: i) } else { threads[qi].append(m) }
+        if let i = threads[qi].lastIndex(where: { $0.live }) {
+            m.action?.turn = threads[qi][i].req
+            threads[qi].insert(m, at: i)
+        } else { threads[qi].append(m) }
     }
 
     func perform(_ name: String, _ a: [String: Any]) -> (ok: Bool, text: String) {
@@ -290,6 +294,8 @@ struct ActionRow: View {
                     Text("Undone").font(.caption).foregroundColor(T.muted)
                 } else if call.live {
                     LinkButton(title: "↩ Undo") { animate { call.undoAction(i, msg.id) } }
+                    let n = call.turnUndoCount(i, msg.id)
+                    if n > 1 { LinkButton(title: "↩ Undo all \(n)") { animate { call.undoTurn(i, msg.id) } } }
                 }
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
