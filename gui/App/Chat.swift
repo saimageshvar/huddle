@@ -285,6 +285,7 @@ struct MsgView: View {
                                     DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [addedFlag] in withAnimation(Motion.quick) { addedFlag.on = false } }
                                 }.foregroundColor(added ? T.accent : T.ink)
                             }
+                            if call.live, labs.enabled.contains(.checkClaim), !call.chatBusy { small("Verify", "checkmark.seal") { call.verifyReply(i, shown) } }
                             if call.live, let p = pick { pickButton(p) }
                         }
                         if labs.enabled.contains(.confidence), let b = splitReply(msg.text).block { ConfidenceView(call: call, i: i, block: b) }

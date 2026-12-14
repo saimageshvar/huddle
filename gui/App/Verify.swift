@@ -1,0 +1,42 @@
+import SwiftUI
+
+/// Verify a claim: send the assistant to check an option or a reply against the code, the transcript and git.
+extension CallModel {
+    var chatBusy: Bool { threads.contains { $0.contains { $0.live } } }
+
+    private func verify(_ qi: Int, _ shown: String, _ what: String) {
+        guard live, !chatBusy else { return }
+        if LayoutState.shared.chatCollapsed { withAnimation(Motion.quick) { LayoutState.shared.chatCollapsed = false } }
+        let brief = """
+        Verify this claim before the user relies on it: \(what)
+        Check it yourself against the code (Grep, Read), the main agent's transcript and git history as needed. Reply with a verdict first (Holds, Partly holds, Does not hold, or Could not check), then the evidence with file:line or the transcript excerpt, then what it means for the user's choice. Say plainly what you could not check.
+        """
+        sendChat(qi, shown, body: brief)
+    }
+
+    func verifyOption(_ qi: Int, _ oi: Int) {
+        let o = request.questions[qi].options[oi]
+        let letter = String(UnicodeScalar(UInt8(97 + oi % 26)))
+        verify(qi, "Verify option \(letter)) \(cleanLabel(o.label).0)", "option \(letter)) \(o.label): \(o.description ?? "")")
+    }
+
+    func verifyReply(_ qi: Int, _ text: String) {
+        verify(qi, "Verify your last answer", "the claims in your earlier reply:\n\"\"\"\n\(String(text.prefix(3000)))\n\"\"\"")
+    }
+}
+
+struct VerifyOptionButton: View {
+    @ObservedObject var call: CallModel
+    @ObservedObject var labs = Labs.shared
+    let i: Int
+    let oi: Int
+    var body: some View {
+        if labs.enabled.contains(.checkClaim) && call.live {
+            Button { call.verifyOption(i, oi) } label: {
+                Image(systemName: "checkmark.seal").font(.callout).padding(.horizontal, 6).padding(.vertical, 4)
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(T.border)).hoverTint(6)
+            }.buttonStyle(.plain).pointer().disabled(call.chatBusy)
+            .help("Ask the assistant to verify this option's claims in the code and transcript")
+        }
+    }
+}
