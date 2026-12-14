@@ -210,7 +210,8 @@ func noteSection(_ text: String) -> String? {
 struct ChatPick { let q: Int; let options: [Int] }
 
 /// Splits a trailing `PICK: Qn a,b` line off an assistant reply; the line is also hidden while it is still streaming in.
-func splitPick(_ text: String, call: CallModel) -> (String, ChatPick?) {
+func splitPick(_ raw: String, call: CallModel) -> (String, ChatPick?) {
+    let text = splitReply(raw).body
     var lines = text.split(separator: "\n", omittingEmptySubsequences: false)
     while lines.last?.trimmingCharacters(in: .whitespaces).isEmpty == true { lines.removeLast() }
     guard let last = lines.last, last.uppercased().hasPrefix("PICK:") else { return (text, nil) }
@@ -226,6 +227,7 @@ struct MsgView: View {
     @ObservedObject var call: CallModel
     let i: Int
     let msg: ChatMsg
+    @ObservedObject var labs = Labs.shared
     @StateObject private var addedFlag = Flag()
     private var added: Bool { addedFlag.on }
 
@@ -284,6 +286,10 @@ struct MsgView: View {
                                 }.foregroundColor(added ? T.accent : T.ink)
                             }
                             if call.live, let p = pick { pickButton(p) }
+                        }
+                        if call.live, labs.enabled.contains(.chips), call.threads[i].last(where: { !$0.mine && $0.action == nil })?.id == msg.id {
+                            let chips = replyChips(splitReply(msg.text).block)
+                            if !chips.isEmpty { ReplyChipsView(call: call, i: i, chips: chips) }
                         }
                     }
                 }

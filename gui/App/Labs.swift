@@ -70,6 +70,8 @@ enum Lab: String, CaseIterable, Identifiable {
         switch self {
         case .intentChat:
             return "- Act on intent: when a message implies changes in the app (\"a, and tell it to keep the old API\", \"go with your pick and note the caveat\"), make every change it implies with the huddle tools in this one turn (pick, Something else text, note), without asking first, then confirm in one short line. Keep the user's own words in notes. Ask only when the intent is truly ambiguous."
+        case .chips:
+            return "- Suggested actions: end every reply (after any PICK line, as the very last thing) with a fenced block that starts with ```huddle and holds JSON: {\"chips\": [...]} with up to 4 likely next steps for the user. Each chip is {\"label\": short button text, \"tool\": a huddle tool name, \"args\": its arguments} to act in the app (always include q), or {\"label\": ..., \"say\": a message to send you} for a follow-up question. Only offer what fits now; never propose send_answers or dismiss as a chip. The block is hidden from the user."
         default: return nil
         }
     }
