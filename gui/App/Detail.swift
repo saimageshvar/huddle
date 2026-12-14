@@ -412,6 +412,7 @@ struct OptionCard: View {
                 }
                 Spacer()
                 VerifyOptionButton(call: call, i: i, oi: oi)
+                OptionButButton(call: call, i: i, oi: oi)
                 if o.preview != nil {
                     Button { animate { call.q[i].previewOpen = open ? nil : oi } } label: {
                         HStack(spacing: 4) { Image(systemName: "eye"); if !compact { Text("Preview") }; Image(systemName: open ? "chevron.up" : "chevron.down") }
