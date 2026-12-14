@@ -53,6 +53,7 @@ struct ChatPane: View {
         return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
+                    BriefCard(call: call, i: i)
                     if thread.isEmpty {
                         Text("Ask the assistant about this question. It has read the conversation.").foregroundColor(T.muted)
                     }
