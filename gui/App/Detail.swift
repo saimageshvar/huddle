@@ -281,6 +281,7 @@ struct QuestionView: View {
                     }
                     OtherCard(call: call, i: i)
                     WarningList(call: call, i: i)
+                    GhostNoteView(call: call, i: i)
                     NoteBox(call: call, i: i)
                 }.padding(20).frame(maxWidth: 720).frame(maxWidth: .infinity)
             }

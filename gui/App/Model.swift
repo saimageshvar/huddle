@@ -90,6 +90,7 @@ final class CallModel: ObservableObject, Identifiable {
     @Published var brief: CallBrief?
     var briefSent = false
     var noteCheckSig = ""
+    @Published var ghostDismissed: [Int: String] = [:]
     private var bag = Set<AnyCancellable>()
     private var labsSent = ""
     var respondHandler: ((Response) -> Void)?
