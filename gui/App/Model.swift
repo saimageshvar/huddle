@@ -90,6 +90,8 @@ final class CallModel: ObservableObject, Identifiable {
     @Published var brief: CallBrief?
     var briefSent = false
     var noteCheckSig = ""
+    var precedentCache: [Int: [Precedent]] = [:]
+    var precedentSent = Set<Int>()
     @Published var ghostDismissed: [Int: String] = [:]
     private var bag = Set<AnyCancellable>()
     private var labsSent = ""
@@ -199,7 +201,7 @@ final class CallModel: ObservableObject, Identifiable {
             labsPart = "\n\n" + (labs.isEmpty ? "<huddle_labs>No lab features are on now.</huddle_labs>" : labs)
             labsSent = labs
         }
-        if let id = ask(qi, "chat", "[Q\(qi + 1): \(header(qi))] \(body)\n\n" + turnBlock() + labsPart + takeBriefForChat(), images: paths) {
+        if let id = ask(qi, "chat", "[Q\(qi + 1): \(header(qi))] \(body)\n\n" + turnBlock() + labsPart + takeBriefForChat() + takePrecedentsForChat(qi), images: paths) {
             threads[qi][threads[qi].count - 1].req = id
         } else {
             fail(qi, "chat", "Could not start the assistant. Is the claude command installed?")
@@ -556,6 +558,7 @@ final class Store: ObservableObject {
         _ = writeAll(c.fd, data)
         shutdown(c.fd, SHUT_RDWR)
         startWatch(c, r)
+        Precedents.record(c, r)
         c.state = .answered
         c.stopAgent()
         remove(c)
