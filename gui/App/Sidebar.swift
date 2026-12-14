@@ -44,6 +44,12 @@ struct Sidebar: View {
                     ForEach(store.watches) { w in WatchRow(store: store, w: w) }
                 }
             }
+            Divider()
+            Button { (NSApp.delegate as? AppDelegate)?.openSettings() } label: {
+                HStack(spacing: 8) { Image(systemName: "gearshape.fill"); Text("Settings"); Spacer() }
+                    .padding(.horizontal, 10).padding(.vertical, 6).contentShape(Rectangle()).hoverTint(8)
+            }.buttonStyle(.plain).pointer().help("Settings and Labs (⌘,)")
+            .padding(.horizontal, 6).frame(height: LayoutState.barHeight)
         }.background(T.faint)
     }
 }
