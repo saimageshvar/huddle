@@ -39,6 +39,10 @@ struct Sidebar: View {
                 VStack(spacing: 0) {
                     ForEach(store.calls) { c in InboxRow(store: store, call: c).transition(.opacity) }
                 }.animation(Motion.quick, value: store.calls.map(\.id))
+                if !store.watches.isEmpty {
+                    HStack { Image(systemName: "eye"); Text("WATCHING").fontWeight(.medium); Spacer() }.padding(16)
+                    ForEach(store.watches) { w in WatchRow(store: store, w: w) }
+                }
             }
             Divider()
             Text("Listening in the menu bar").font(.callout).foregroundColor(T.muted)

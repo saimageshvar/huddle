@@ -324,7 +324,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     func refreshStatus() {
-        status.button?.image = statusImage(store.waiting, inverted: blinkOn)
+        status.button?.image = statusImage(store.waiting + store.watchAlerts, inverted: blinkOn)
         status.button?.title = ""
         updateBlink()
         let menu = NSMenu()
@@ -337,6 +337,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             item.attributedTitle = rowTitle(c.sessionName, callTime(c), dimRight: false)
             item.target = self
             item.representedObject = c.id
+            menu.addItem(item)
+        }
+        for w in store.watches where w.alerting {
+            let item = NSMenuItem(title: "⚠ \(w.title) may be ignoring your answer", action: #selector(openWindow), keyEquivalent: "")
+            item.target = self
             menu.addItem(item)
         }
         menu.addItem(.separator())

@@ -517,6 +517,7 @@ final class CallModel: ObservableObject, Identifiable {
 final class Store: ObservableObject {
     @Published var calls: [CallModel] = []
     @Published var selected: UUID?
+    @Published var watches: [FollowWatch] = []
     var now = Date()
     var onChange: (() -> Void)?
     var onArrival: (() -> Void)?
@@ -552,6 +553,7 @@ final class Store: ObservableObject {
         data.append(10)
         _ = writeAll(c.fd, data)
         shutdown(c.fd, SHUT_RDWR)
+        startWatch(c, r)
         c.state = .answered
         c.stopAgent()
         remove(c)
