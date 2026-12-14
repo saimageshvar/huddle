@@ -61,7 +61,7 @@ extension CallModel {
         return t.count > n ? String(t.prefix(n)) + "…" : t
     }
 
-    private func letter(_ i: Int) -> String { String(UnicodeScalar(UInt8(97 + i % 26))) }
+    private func letter(_ i: Int) -> String { "\(i + 1)" }
 
     private func intArg(_ a: [String: Any], _ k: String) -> Int? {
         if let n = a[k] as? Int { return n }
@@ -77,18 +77,18 @@ extension CallModel {
         return n - 1
     }
 
-    /// An option by letter ("b"), 1-based number ("2"), or its label; "other" is Something else.
+    /// An option by its number as shown ("2"), its label, or a legacy letter ("b"); "other" is Something else.
     private func optionIndex(_ qi: Int, _ raw: String) -> Int? {
         let t = raw.trimmingCharacters(in: CharacterSet(charactersIn: ") .")).lowercased()
         let opts = request.questions[qi].options
         if t == "other" || t == "something else" { return otherIndex(qi) }
+        if let n = Int(t) { return (1...opts.count).contains(n) ? n - 1 : nil }
         if t.count == 1, let v = t.unicodeScalars.first?.value, v >= 97, v < 123, Int(v) - 97 < opts.count { return Int(v) - 97 }
-        if let n = Int(t), (1...opts.count).contains(n) { return n - 1 }
         return opts.firstIndex { cleanLabel($0.label).0.lowercased() == t || $0.label.lowercased() == t }
     }
 
     private func lettersArg(_ a: [String: Any]) -> [String] {
-        let v = a["letters"] ?? a["letter"] ?? a["options"]
+        let v = a["options"] ?? a["option"] ?? a["letters"] ?? a["letter"]
         if let arr = v as? [Any] { return arr.map { String(describing: $0) } }
         if let one = v { return [String(describing: one)] }
         return []
@@ -138,7 +138,7 @@ extension CallModel {
         case "select_options":
             let raw = lettersArg(a)
             let idx = raw.compactMap { optionIndex(qi, $0) }
-            guard !raw.isEmpty, idx.count == raw.count else { return (false, "Rejected: unknown option. Q\(qi + 1) has letters a to \(letter(opts.count - 1)) (1 to \(opts.count)) and other.") }
+            guard !raw.isEmpty, idx.count == raw.count else { return (false, "Rejected: unknown option. Q\(qi + 1) has options 1 to \(opts.count) and other.") }
             if !multi && idx.count > 1 { return (false, "Rejected: Q\(qi + 1) is single-select, so only one option can be picked.") }
             let mode = a["mode"] as? String ?? "replace"
             if multi {
@@ -185,7 +185,7 @@ extension CallModel {
             record((mode == "clear" ? "Cleared the note on Q" : mode == "append" ? "Added to the note on Q" : "Wrote the note on Q") + "\(qi + 1)", [(qi, before, q[qi])])
             return (true, "Applied. " + stateText())
         case "toggle_preview":
-            guard let l = lettersArg(["letters": a["letter"] ?? ""]).first, let oi = optionIndex(qi, l), oi < opts.count, opts[oi].preview != nil else { return (false, "Rejected: that option has no preview.") }
+            guard let l = lettersArg(["options": a["option"] ?? a["letter"] ?? ""]).first, let oi = optionIndex(qi, l), oi < opts.count, opts[oi].preview != nil else { return (false, "Rejected: that option has no preview.") }
             q[qi].previewOpen = (a["open"] as? Bool ?? (q[qi].previewOpen != oi)) ? oi : nil
             return (true, "Applied.")
         case "flag_send_back":

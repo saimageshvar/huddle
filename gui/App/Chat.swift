@@ -225,7 +225,7 @@ func noteSection(_ text: String) -> String? {
 
 struct ChatPick { let q: Int; let options: [Int] }
 
-/// Splits a trailing `PICK: Qn a,b` line off an assistant reply; the line is also hidden while it is still streaming in.
+/// Splits a trailing `PICK: Qn 1,2` line off an assistant reply; the line is also hidden while it is still streaming in.
 func splitPick(_ raw: String, call: CallModel) -> (String, ChatPick?) {
     let text = splitReply(raw).body
     var lines = text.split(separator: "\n", omittingEmptySubsequences: false)
@@ -235,7 +235,7 @@ func splitPick(_ raw: String, call: CallModel) -> (String, ChatPick?) {
     let parts = last.dropFirst(5).split(separator: " ", omittingEmptySubsequences: true)
     guard parts.count == 2, parts[0].uppercased().hasPrefix("Q"), let n = Int(parts[0].dropFirst()), (1...call.q.count).contains(n) else { return (body, nil) }
     let count = call.request.questions[n - 1].options.count
-    let idx = parts[1].split(separator: ",").compactMap { $0.lowercased().unicodeScalars.first.map { Int($0.value) - 97 } }.filter { (0..<count).contains($0) }
+    let idx = parts[1].split(separator: ",").compactMap { p in Int(p).map { $0 - 1 } ?? p.lowercased().unicodeScalars.first.map { Int($0.value) - 97 } }.filter { (0..<count).contains($0) }
     return (body, idx.isEmpty ? nil : ChatPick(q: n - 1, options: idx))
 }
 

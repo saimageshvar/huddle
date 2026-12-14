@@ -11,7 +11,7 @@ extension CallModel {
 
     func fillRecommended() {
         for (k, o) in recommendedFill {
-            _ = perform("select_options", ["q": k + 1, "letters": [String(UnicodeScalar(UInt8(97 + o)))]])
+            _ = perform("select_options", ["q": k + 1, "options": ["\(o + 1)"]])
         }
     }
 }

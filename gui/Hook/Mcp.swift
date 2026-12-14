@@ -6,12 +6,12 @@ private func obj(_ props: [String: Any], required: [String] = []) -> [String: An
     ["type": "object", "properties": props, "required": required]
 }
 private let qProp: [String: Any] = ["type": "integer", "description": "Question number, starting at 1. Defaults to the question this chat is about."]
-private let letterList: [String: Any] = ["type": "array", "items": ["type": "string"], "description": "Option letters (a, b, ...), 1-based numbers, or other for Something else. Option 2 is letter b."]
+private let letterList: [String: Any] = ["type": "array", "items": ["type": "string"], "description": "Option numbers as the app shows them (1, 2, ...), or other for Something else."]
 
 private let tools: [[String: Any]] = [
     ["name": "get_state", "description": "Current answers, notes and tab of the question set.", "inputSchema": obj([:])],
-    ["name": "select_options", "description": "Pick option letters on a question. Single-select questions take one letter.",
-     "inputSchema": obj(["q": qProp, "letters": letterList, "mode": ["type": "string", "enum": ["replace", "add", "remove"], "description": "Multi-select questions: replace, add or remove. On single-select, remove unpicks and anything else replaces."]], required: ["letters"])],
+    ["name": "select_options", "description": "Pick options on a question by number. Single-select questions take one.",
+     "inputSchema": obj(["q": qProp, "options": letterList, "mode": ["type": "string", "enum": ["replace", "add", "remove"], "description": "Multi-select questions: replace, add or remove. On single-select, remove unpicks and anything else replaces."]], required: ["options"])],
     ["name": "set_other", "description": "Write the Something else answer and select it.",
      "inputSchema": obj(["q": qProp, "text": ["type": "string"]], required: ["text"])],
     ["name": "clear_answer", "description": "Clear the picked options and Something else text.", "inputSchema": obj(["q": qProp])],
@@ -20,7 +20,7 @@ private let tools: [[String: Any]] = [
     ["name": "open_tab", "description": "Show a question tab or the Review tab.",
      "inputSchema": obj(["target": ["type": "string", "description": "A question number like \"2\", or \"review\". Only for navigation the user asked for."]], required: ["target"])],
     ["name": "toggle_preview", "description": "Open or close an option's preview.",
-     "inputSchema": obj(["q": qProp, "letter": ["type": "string"], "open": ["type": "boolean"]], required: ["letter"])],
+     "inputSchema": obj(["q": qProp, "option": ["type": "string", "description": "Option number as shown."], "open": ["type": "boolean"]], required: ["option"])],
     ["name": "flag_send_back", "description": "Mark a question as wrongly asked, with the reason, or unflag it with flagged false. Stages it only; the user sends it.",
      "inputSchema": obj(["q": qProp, "reason": ["type": "string"], "flagged": ["type": "boolean", "description": "false to unflag."]])],
     ["name": "close_send_back", "description": "Close the send-back sheet without sending.", "inputSchema": obj([:])],

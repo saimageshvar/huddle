@@ -16,14 +16,13 @@ extension CallModel {
 
     func compareOptions(_ qi: Int) {
         guard live, !chatBusy else { return }
-        let brief = "Compare the options of this question side by side in one Markdown table: one row per option (letter and short label) and columns for what it costs, what could break, how easy it is to undo, and how well it fits what the user and the transcript say they want. Keep cells short; give a reason, not just a rating. Under the table, say which option holds up best and why in two sentences."
+        let brief = "Compare the options of this question side by side in one Markdown table: one row per option (its number as shown, and a short label) and columns for what it costs, what could break, how easy it is to undo, and how well it fits what the user and the transcript say they want. Keep cells short; give a reason, not just a rating. Under the table, say which option holds up best and why in two sentences."
         sendChat(qi, "Compare the options side by side", body: brief)
     }
 
     func verifyOption(_ qi: Int, _ oi: Int) {
         let o = request.questions[qi].options[oi]
-        let letter = String(UnicodeScalar(UInt8(97 + oi % 26)))
-        verify(qi, "Verify option \(letter)) \(cleanLabel(o.label).0)", "option \(letter)) \(o.label): \(o.description ?? "")")
+        verify(qi, "Verify option \(oi + 1). \(cleanLabel(o.label).0)", "option \(oi + 1)) \(o.label): \(o.description ?? "")")
     }
 
     func verifyReply(_ qi: Int, _ text: String) {

@@ -44,10 +44,9 @@ func questionsBlock(_ req: Request) -> String {
         let h = (q.header ?? "").isEmpty ? "Question \(i + 1)" : q.header!
         qs += "Q\(i + 1) [\(h)] (\(q.multiSelect == true ? "multi-select" : "single-select")): \(q.question)\n"
         for (j, o) in q.options.enumerated() {
-            let letter = String(UnicodeScalar(UInt8(97 + j % 26)))
-            qs += "   \(letter)) \(o.label)" + ((o.description ?? "").isEmpty ? "" : " - \(o.description!)") + "\n"
+            qs += "   \(j + 1)) \(o.label)" + ((o.description ?? "").isEmpty ? "" : " - \(o.description!)") + "\n"
             if let pv = o.preview, !pv.isEmpty {
-                qs += "      Preview shown to the user for \(letter):\n" + pv.split(separator: "\n", omittingEmptySubsequences: false).map { "      | " + $0 }.joined(separator: "\n") + "\n"
+                qs += "      Preview shown to the user for option \(j + 1):\n" + pv.split(separator: "\n", omittingEmptySubsequences: false).map { "      | " + $0 }.joined(separator: "\n") + "\n"
             }
         }
     }

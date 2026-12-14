@@ -11,11 +11,11 @@ struct SlashCommand: Identifiable {
 extension CallModel {
     func slashCommands(_ qi: Int) -> [SlashCommand] {
         var c = [SlashCommand(name: "note", help: "Draft a note saying…", takesText: true),
-                 SlashCommand(name: "pick", help: "Pick options, like /pick b", takesText: true),
+                 SlashCommand(name: "pick", help: "Pick options, like /pick 2", takesText: true),
                  SlashCommand(name: "advisor", help: "Ask the advisor for an opinion", takesText: false),
                  SlashCommand(name: "summarize", help: "Summarize the discussion so far", takesText: false)]
         if Labs.on(.compare) { c.append(SlashCommand(name: "compare", help: "Side-by-side table of the options", takesText: false)) }
-        if Labs.on(.checkClaim) { c.append(SlashCommand(name: "verify", help: "Verify an option, like /verify b, or the last reply", takesText: true)) }
+        if Labs.on(.checkClaim) { c.append(SlashCommand(name: "verify", help: "Verify an option, like /verify 2, or the last reply", takesText: true)) }
         if Labs.on(.termLookup) { c.append(SlashCommand(name: "explain", help: "Explain a term from the question", takesText: true)) }
         c += [SlashCommand(name: "send", help: "Send the answers (asks first)", takesText: false),
               SlashCommand(name: "back", help: "Send the question back with a reason", takesText: true)]
@@ -34,15 +34,15 @@ extension CallModel {
         switch name {
         case "note": return false
         case "pick":
-            let letters = arg.split { $0 == "," || $0 == " " }.map(String.init)
-            let r = perform("select_options", ["q": qi + 1, "letters": letters])
+            let picks = arg.split { $0 == "," || $0 == " " }.map(String.init)
+            let r = perform("select_options", ["q": qi + 1, "options": picks])
             if !r.ok { flash = r.text } else { done() }
         case "advisor": done(); askAdvisor(qi)
         case "summarize": done(); sendChat(qi, "Summarize the discussion so far", body: "Summarize our discussion about this question so far in a few bullet points: what was considered, what the user leans toward and why, and what is still open.")
         case "compare": done(); compareOptions(qi)
         case "verify":
             done()
-            if let oi = request.questions[qi].options.indices.first(where: { String(UnicodeScalar(UInt8(97 + $0))) == arg.lowercased() }) { verifyOption(qi, oi) }
+            if let n = Int(arg.trimmingCharacters(in: .whitespaces)), request.questions[qi].options.indices.contains(n - 1) { verifyOption(qi, n - 1) }
             else if let m = threads[qi].last(where: { !$0.mine && $0.action == nil }) { verifyReply(qi, splitPick(m.text, call: self).0) }
         case "explain":
             done()

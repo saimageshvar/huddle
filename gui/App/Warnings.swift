@@ -18,7 +18,7 @@ let warningSchema: [String: Any] = [
             "text": ["type": "string", "description": "One or two plain sentences: what looks wrong and the evidence."],
             "fix_label": ["type": "string", "description": "Short button text for the fix, like \"Pick b instead\"."],
             "fix_tool": ["type": "string", "enum": ["none", "select_options", "set_other", "set_note"]],
-            "fix_args": ["type": "string", "description": "JSON object of arguments for fix_tool, for example {\"letters\":[\"b\"]} or {\"text\":\"...\",\"mode\":\"replace\"}."],
+            "fix_args": ["type": "string", "description": "JSON object of arguments for fix_tool, for example {\"options\":[\"2\"]} or {\"text\":\"...\",\"mode\":\"replace\"}."],
         ]]]],
 ]
 
