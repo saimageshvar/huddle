@@ -156,8 +156,7 @@ final class CallModel: ObservableObject, Identifiable {
         nextReq += 1
         reqs[id] = (qi, kind)
         if kind == "chat" { lastChatQ = qi }
-        let withState = kind == "reason" ? text : text + "\n\n" + stateText()
-        a.send(id, withState, images: images)
+        a.send(id, text, images: images)
         return id
     }
 
