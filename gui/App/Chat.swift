@@ -12,6 +12,7 @@ struct ChatPane: View {
     var zoomed = false
     @ObservedObject var prefs = PrefsObject.shared
     @ObservedObject var layout = LayoutState.shared
+    @ObservedObject var labs = Labs.shared
 
     @StateObject private var follow = FollowState()
 
@@ -34,6 +35,12 @@ struct ChatPane: View {
                 Image(systemName: "sparkle")
                 Text("Ask about it").fontWeight(.semibold).lineLimit(1).fixedSize()
                 Spacer()
+                if labs.enabled.contains(.compare) && call.live && call.request.questions[i].options.count > 1 {
+                    Button { call.compareOptions(i) } label: {
+                        HStack(spacing: 5) { Image(systemName: "tablecells"); Text("Compare") }
+                            .padding(.horizontal, 9).padding(.vertical, 6).overlay(RoundedRectangle(cornerRadius: 8).stroke(T.border))
+                    }.buttonStyle(.plain).pointer().disabled(busy).help("Ask for a side-by-side table of the options")
+                }
                 if zoomed { pickers }
                 Button { layout.zoomed.toggle() } label: {
                     HStack(spacing: 5) {
