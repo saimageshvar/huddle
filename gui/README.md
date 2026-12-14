@@ -32,7 +32,7 @@ saved session, structured output, Haiku unless noted. They never add to the chat
 |---|---|---|
 | Act on intent | One message can pick, write Something else and the note; one Undo for the turn | in chat |
 | Push back on my answer | Checks a pick or note 3 s after it changes; warning + one-click fix | Haiku, per change |
-| You should know | Easy-to-miss points when a question opens | Sonnet, once per call |
+| You should know | Easy-to-miss points when a question opens; short, low-stakes sets skip it (Check anyway) | Sonnet, once per call |
 | Suggested actions | Buttons under the newest reply, from a hidden ```huddle block | in chat |
 | Follow-through watch | Checks the agent's next turns against your answers; sidebar + menu-bar count | Haiku, up to 2 |
 | Note check before sending | Vague or contradicting notes on Review, with a rewrite | Haiku, on Review |

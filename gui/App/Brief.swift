@@ -5,14 +5,32 @@ struct CallBrief {
     var points: [(q: Int, text: String)] = []
     var story: String? = nil
     var error: String? = nil
+    var skipped = false
 }
 
 /// "You should know" (and "Story so far"): one background read of the transcript when the question is first shown.
 extension CallModel {
-    func startBrief() {
-        let wantPoints = Labs.on(.arrivalBrief), wantStory = Labs.on(.storySoFar)
-        guard live, brief == nil, wantPoints || wantStory else { return }
-        brief = CallBrief()
+    /// Free local check: short, low-stakes question sets skip the deep read.
+    var looksSimple: Bool {
+        let qs = request.questions
+        let risky = ["delete", "drop", "migrat", "prod", "force", "remove", "irreversib", "secret", "deploy", "reset",
+                     "overwrite", "rollback", "schema", "security", "auth", "billing", "data loss", "breaking"]
+        let text = qs.map { q in q.question + " " + q.options.map { $0.label + " " + ($0.description ?? "") }.joined(separator: " ") }
+            .joined(separator: " ").lowercased()
+        return qs.count <= 2 && !risky.contains { text.contains($0) } && qs.allSatisfy { q in
+            q.options.count <= 3 && q.question.count <= 240
+                && q.options.allSatisfy { $0.preview == nil && $0.label.count + ($0.description?.count ?? 0) <= 140 }
+        }
+    }
+
+    func startBrief(force: Bool = false) {
+        let labPoints = Labs.on(.arrivalBrief), wantStory = Labs.on(.storySoFar)
+        if force { guard brief?.skipped == true, oneShots["brief"] == nil else { return }; brief = nil }
+        let skip = labPoints && !force && looksSimple
+        let wantPoints = labPoints && !skip
+        guard live, brief == nil, labPoints || wantStory else { return }
+        guard wantPoints || wantStory else { brief = CallBrief(loading: false, skipped: true); return }
+        brief = CallBrief(skipped: skip)
         var props: [String: Any] = [:]
         var required: [String] = []
         var asks: [String] = []
@@ -37,7 +55,7 @@ extension CallModel {
             guard let self, self.live else { return }
             self.oneShots["brief"] = nil
             self.addCost(out.cost)
-            var b = CallBrief(loading: false)
+            var b = CallBrief(loading: false, skipped: skip)
             b.error = out.error
             b.points = ((out.data?["points"] as? [[String: Any]]) ?? []).compactMap { p in
                 guard let t = p["text"] as? String, !t.isEmpty else { return nil }
@@ -73,7 +91,13 @@ struct BriefCard: View {
     @ViewBuilder var content: some View {
         if let b = call.brief, labs.enabled.contains(.arrivalBrief) || labs.enabled.contains(.storySoFar) {
             let pts = labs.enabled.contains(.arrivalBrief) ? b.points.filter { $0.q < 0 || $0.q == i } : []
-            if labs.enabled.contains(.arrivalBrief) && (b.loading || !pts.isEmpty || b.error != nil) {
+            if labs.enabled.contains(.arrivalBrief) && b.skipped && !b.loading {
+                HStack(spacing: 6) {
+                    Image(systemName: "lightbulb").foregroundColor(T.note)
+                    Text("Looks simple, so You should know skipped the deep read.").foregroundColor(T.muted)
+                    LinkButton(title: "Check anyway") { call.startBrief(force: true) }.fixedSize()
+                }.font(.caption)
+            } else if labs.enabled.contains(.arrivalBrief) && (b.loading || !pts.isEmpty || b.error != nil) {
                 VStack(alignment: .leading, spacing: 8) {
                     if b.loading || !pts.isEmpty {
                         Label("You should know", systemImage: "lightbulb.fill").font(.caption.weight(.semibold)).foregroundColor(T.note)

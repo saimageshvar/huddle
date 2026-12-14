@@ -432,6 +432,14 @@ struct OptionCard: View {
                     OptionButButton(call: call, i: i, oi: oi)
                     Spacer(minLength: 8)
                     if on && call.live {
+                        Button {
+                            withAnimation(Motion.quick) { _ = call.noteOpen.insert(i) }
+                            focusField("q\(i).note")
+                        } label: {
+                            HStack(spacing: 4) { Image(systemName: "square.and.pencil"); Text(call.q[i].note.isEmpty ? "Add note" : "Edit note") }
+                                .font(.callout).padding(.horizontal, 10).padding(.vertical, 4)
+                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(T.border)).hoverTint(6)
+                        }.buttonStyle(.plain).pointer().fixedSize().help("Write a note for the agent with this answer")
                         Button { call.advance() } label: {
                             HStack(spacing: 4) { Text(call.advanceTitle); Image(systemName: "arrow.right") }
                                 .font(.callout.weight(.semibold)).foregroundColor(.white)
@@ -577,6 +585,7 @@ struct NoteBox: View {
             .padding(10)
             .background(RoundedRectangle(cornerRadius: 10).fill(T.accent.opacity(glow ? 0.16 : 0)))
             .overlay(RoundedRectangle(cornerRadius: 10).stroke(T.accent.opacity(glow ? 0.8 : 0), lineWidth: 1.5))
+            .padding(.horizontal, -10)
             .transition(.opacity.combined(with: .scale(scale: 0.97, anchor: .top)))
         }
     }
