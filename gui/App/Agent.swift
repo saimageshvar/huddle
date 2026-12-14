@@ -51,8 +51,16 @@ func agentPrompt(_ req: Request) -> String {
         }
     }
     let core = promptResource("side").replacingOccurrences(of: "{{CWD}}", with: req.cwd).replacingOccurrences(of: "{{TRANSCRIPT}}", with: req.transcriptPath)
-    return core.trimmingCharacters(in: .whitespacesAndNewlines) + "\n\n" + promptResource("questions").replacingOccurrences(of: "{{QUESTIONS}}", with: qs)
+    let tools = hookBinary == nil ? "" : "\n\n" + promptResource("gui-tools").trimmingCharacters(in: .whitespacesAndNewlines)
+    return core.trimmingCharacters(in: .whitespacesAndNewlines) + "\n\n" + promptResource("questions").replacingOccurrences(of: "{{QUESTIONS}}", with: qs) + tools
 }
+
+/// The helper that also serves the side agent's app-control tools over MCP.
+let hookBinary: String? = {
+    guard let dir = Bundle.main.executableURL?.deletingLastPathComponent() else { return nil }
+    let p = dir.appendingPathComponent("huddle-hook").path
+    return FileManager.default.isExecutableFile(atPath: p) ? p : nil
+}()
 
 /// The prompt text is shared with the terminal version and /side: build.sh copies prompt/*.md into the app bundle.
 func promptResource(_ name: String) -> String {
@@ -75,8 +83,9 @@ final class SideAgent {
     private var lifecycleSeen = false
     private let lock = NSLock()
     var onEvent: ((Int, Kind, String) -> Void)?
+    var debug: ((String) -> Void)?
 
-    init?(request: Request, model: String, effort: String, resume: String) {
+    init?(request: Request, callId: String, model: String, effort: String, resume: String) {
         guard let exe = claudePath else { return nil }
         self.model = model
         self.effort = effort
@@ -88,6 +97,10 @@ final class SideAgent {
                     "--append-system-prompt", agentPrompt(request)]
         if !request.transcriptPath.isEmpty { args += ["--add-dir", (request.transcriptPath as NSString).deletingLastPathComponent] }
         if !resume.isEmpty { args += ["--resume", resume] }
+        if let hook = hookBinary {
+            let cfg: [String: Any] = ["mcpServers": ["huddle": ["command": hook, "args": ["mcp", "--call", callId]]]]
+            if let d = try? JSONSerialization.data(withJSONObject: cfg) { args += ["--mcp-config", String(decoding: d, as: UTF8.self)] }
+        }
 
         var inP: [Int32] = [0, 0], outP: [Int32] = [0, 0]
         guard pipe(&inP) == 0, pipe(&outP) == 0 else { return nil }
@@ -172,6 +185,7 @@ final class SideAgent {
                 buf.removeSubrange(buf.startIndex...nl)
                 guard let e = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any] else { continue }
                 let req = head()
+                if debug != nil, ["command_lifecycle", "result"].contains(e["type"] as? String ?? "") { debug?("req=\(req) " + String(decoding: line, as: UTF8.self)) }
                 let kindOfEvent = e["type"] as? String
                 if req == -1, waitingShown, kindOfEvent == "stream_event" || kindOfEvent == "assistant" {
                     waitingShown = false
@@ -186,10 +200,12 @@ final class SideAgent {
                     let id = e["command_uuid"] as? String ?? ""
                     switch e["state"] as? String {
                     case "started": active = commands[id] ?? -1
-                    case "completed":
+                    case "completed", "cancelled":
+                        let dropped = e["state"] as? String == "cancelled" ? commands[id] : nil
                         if let r = commands[id] { queue.removeAll { $0 == r } }
                         commands[id] = nil
                         if commands.values.contains(active) == false { active = -1 }
+                        if let r = dropped { emit(r, .error, "The assistant dropped that message. Try again.") }
                     default: break
                     }
                     lock.unlock()

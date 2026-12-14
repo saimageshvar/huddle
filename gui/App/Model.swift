@@ -16,6 +16,10 @@ struct QState {
     var noteEdited = false
     var drafted = false
     var noteBackup: String? = nil
+    var draftStatus: String? = nil
+    var draftQueued = false
+    var draftRetried = false
+    var draftSeq = 0
 }
 
 struct PastedText: Identifiable {
@@ -37,6 +41,7 @@ struct ChatMsg: Identifiable {
     var tool: String? = nil
     var images: [String] = []
     var pasted: [PastedText] = []
+    var action: ActionNote? = nil
 }
 
 enum CallState { case pending, answered, cancelled }
@@ -77,7 +82,10 @@ final class CallModel: ObservableObject, Identifiable {
     private var buffers: [Int: String] = [:]
     private var streamBuf: [Int: String] = [:]
     private var streamFlushQueued = false
-    private var lastChatQ = 0
+    var lastChatQ = 0
+    var respondHandler: ((Response) -> Void)?
+    private var draftCounter = 0
+    private var debugLog: ((String) -> Void)?
 
     init(request: Request, fd: Int32) {
         self.request = request
@@ -132,15 +140,24 @@ final class CallModel: ObservableObject, Identifiable {
             agent = nil
         }
         if agent == nil {
-            agent = SideAgent(request: request, model: Prefs.model, effort: Prefs.effort, resume: sessionId)
+            agent = SideAgent(request: request, callId: id.uuidString, model: Prefs.model, effort: Prefs.effort, resume: sessionId)
             agent?.onEvent = { [weak self] r, k, t in self?.handle(r, k, t) }
+            if ProcessInfo.processInfo.environment["HUDDLE_DEBUG"] == "1" {
+                let path = callDir + "/agent.log"
+                agent?.debug = { line in
+                    guard let h = FileHandle(forWritingAtPath: path) ?? (FileManager.default.createFile(atPath: path, contents: nil) ? FileHandle(forWritingAtPath: path) : nil) else { return }
+                    h.seekToEndOfFile(); h.write(Data((line + "\n").utf8)); try? h.close()
+                }
+                debugLog = agent?.debug
+            }
         }
         guard let a = agent else { return nil }
         let id = nextReq
         nextReq += 1
         reqs[id] = (qi, kind)
         if kind == "chat" { lastChatQ = qi }
-        a.send(id, text, images: images)
+        let withState = kind == "reason" ? text : text + "\n\n" + stateText()
+        a.send(id, withState, images: images)
         return id
     }
 
@@ -173,14 +190,46 @@ final class CallModel: ObservableObject, Identifiable {
         }
     }
 
-    func draftNote(_ qi: Int) {
-        guard live, !q[qi].drafting, !threads[qi].isEmpty, !threads[qi].contains(where: { $0.live }) else { return }
+    private var anyBusy: Bool {
+        threads.contains { $0.contains { $0.live } } || !waitingOn.isEmpty || q.contains { $0.drafting && !$0.draftQueued }
+    }
+
+    /// A draft waits for a reply that is still being written, so it never shares a turn with the chat.
+    func draftNote(_ qi: Int, firm: Bool = false) {
+        guard live, !q[qi].drafting, !threads[qi].isEmpty else { return }
+        let busy = anyBusy
         q[qi].drafting = true
+        q[qi].draftStatus = nil
+        q[qi].draftRetried = firm
+        if busy { q[qi].draftQueued = true; return }
+        startDraft(qi, firm: firm)
+    }
+
+    private func startDraft(_ qi: Int, firm: Bool) {
+        q[qi].drafting = true
+        q[qi].draftQueued = false
         q[qi].draftedAt = threads[qi].count
+        draftCounter += 1
+        let seq = draftCounter
+        q[qi].draftSeq = seq
         let ans = answerText(qi)
-        if ask(qi, "note", "[DRAFT NOTE Q\(qi + 1): \(header(qi))] (user's current answer: \(ans.isEmpty ? "none yet" : ans)) Write the note.") == nil {
+        var msg = "[DRAFT NOTE Q\(qi + 1): \(header(qi))] (user's current answer: \(ans.isEmpty ? "none yet" : ans)) Write the note."
+        if firm { msg += " The user pressed Draft, so a note is wanted: do not answer NONE. Pass on the latest recommendation and caveats from the discussion in the user's voice." }
+        if ask(qi, "note", msg) == nil {
             fail(qi, "note", "Could not start the assistant.")
+            return
         }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 90) { [weak self] in
+            guard let self, self.q[qi].drafting, self.q[qi].draftSeq == seq else { return }
+            self.q[qi].drafting = false
+            self.q[qi].draftStatus = "Drafting took too long."
+            self.noteOpen.insert(qi)
+        }
+    }
+
+    private func runQueuedDrafts() {
+        guard !anyBusy, let qi = q.indices.first(where: { q[$0].draftQueued }) else { return }
+        startDraft(qi, firm: q[qi].draftRetried)
     }
 
     func draftReason(_ qi: Int) {
@@ -211,10 +260,14 @@ final class CallModel: ObservableObject, Identifiable {
     private func fail(_ qi: Int, _ kind: String, _ text: String, req: Int? = nil) {
         if kind == "chat", let i = req.flatMap({ bubbleIndex(qi, $0, create: false) }) ?? threads[qi].lastIndex(where: { $0.live }) {
             threads[qi][i].text = text; threads[qi][i].live = false; threads[qi][i].failed = true
+        } else if kind == "note" {
+            q[qi].draftStatus = text
+            noteOpen.insert(qi)
         } else {
             flash = text
         }
         q[qi].drafting = false
+        q[qi].draftQueued = false
     }
 
     /// A turn the agent starts on its own, such as an advisor reporting back after the reply it was asked for ended, arrives with no request waiting.
@@ -295,27 +348,64 @@ final class CallModel: ObservableObject, Identifiable {
             reqs[r] = nil
         default: break
         }
+        if rk == "chat", kind == .done || kind == .error || kind == .waiting { runQueuedDrafts() }
+    }
+
+    private func isNone(_ s: String) -> Bool { s.trimmingCharacters(in: CharacterSet(charactersIn: "`.*_ \n")).uppercased() == "NONE" }
+
+    /// The reply without a trailing PICK line, a leading `Note:` label, or a closing NONE line after real text.
+    func cleanDraft(_ raw: String) -> String {
+        var lines = splitPick(raw, call: self).0.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        while let l = lines.last, l.trimmingCharacters(in: .whitespaces).isEmpty || isNone(l) && lines.count > 1 { lines.removeLast() }
+        if let f = lines.first {
+            let t = f.trimmingCharacters(in: CharacterSet(charactersIn: "*#_ "))
+            if t.lowercased().hasPrefix("note:") { lines[0] = String(t.dropFirst(5)).trimmingCharacters(in: .whitespaces) }
+        }
+        return lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func fallbackNote(_ qi: Int) -> String? {
+        for m in threads[qi].reversed() where !m.mine && !m.failed && !m.live && m.action == nil {
+            if let n = noteSection(splitPick(m.text, call: self).0) { return n }
+        }
+        return nil
     }
 
     private func finishDraft(_ r: Int, _ qi: Int, _ kind: String) {
-        let out = (buffers[r] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let raw = buffers[r] ?? ""
         buffers[r] = nil
         reqs[r] = nil
+        debugLog?("finishDraft q\(qi + 1) \(kind) drafting=\(q[qi].drafting) raw=\(raw.debugDescription)")
+        guard q[qi].drafting else { return }
         q[qi].drafting = false
-        let lastLine = out.split(separator: "\n").last.map(String.init) ?? ""
-        if out.isEmpty || lastLine.trimmingCharacters(in: CharacterSet(charactersIn: "`.*_ ")) == "NONE" {
-            flash = kind == "note" ? "Nothing to pass on from this discussion yet." : "Nothing in the discussion says what is wrong with the question."
+        var out = cleanDraft(raw)
+        if kind == "reason" {
+            if out.isEmpty || isNone(out) { flash = "Nothing in the discussion says what is wrong with the question." } else { q[qi].reason = out }
+            runQueuedDrafts()
             return
         }
-        if kind == "note" {
-            q[qi].noteBackup = q[qi].note
-            q[qi].note = out
-            q[qi].noteEdited = false
-            q[qi].drafted = true
-            cueNote(qi, "Drafted a note for Q\(qi + 1)")
-        } else {
-            q[qi].reason = out
+        if out.isEmpty || isNone(out) {
+            if !q[qi].draftRetried {
+                q[qi].draftRetried = true
+                q[qi].drafting = true
+                startDraft(qi, firm: true)
+                return
+            }
+            guard let fb = fallbackNote(qi) else {
+                q[qi].draftStatus = "Nothing to pass on from this discussion yet."
+                noteOpen.insert(qi)
+                runQueuedDrafts()
+                return
+            }
+            out = fb
         }
+        q[qi].noteBackup = q[qi].note
+        q[qi].note = out
+        q[qi].noteEdited = false
+        q[qi].drafted = true
+        q[qi].draftStatus = nil
+        cueNote(qi, "Drafted a note for Q\(qi + 1)")
+        runQueuedDrafts()
     }
 
     func stopAgent() { agent?.stop(); agent = nil }
@@ -337,6 +427,7 @@ final class CallModel: ObservableObject, Identifiable {
                 threads[k][j].text += threads[k][j].text.isEmpty ? "(stopped)" : "\n\n(stopped)"
             }
             q[k].drafting = false
+            q[k].draftQueued = false
         }
     }
 
@@ -425,6 +516,7 @@ final class Store: ObservableObject {
 
     func add(_ request: Request, fd: Int32) {
         let c = CallModel(request: request, fd: fd)
+        c.respondHandler = { [weak self, weak c] r in if let c { self?.respond(c, r) } }
         calls.append(c)
         if selected == nil { selected = c.id }
         onArrival?()
@@ -449,6 +541,11 @@ final class Store: ObservableObject {
     }
 
     func dismiss(_ c: CallModel) { remove(c) }
+
+    func perform(call: String, name: String, args: [String: Any]) -> (ok: Bool, text: String) {
+        guard let c = calls.first(where: { $0.id.uuidString == call }) else { return (false, "Rejected: that question is no longer open.") }
+        return c.perform(name, args)
+    }
 
     func remove(_ c: CallModel) {
         let wasSelected = selected == c.id

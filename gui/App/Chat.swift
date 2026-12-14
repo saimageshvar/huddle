@@ -229,7 +229,7 @@ struct MsgView: View {
     private var added: Bool { addedFlag.on }
 
     var body: some View {
-        if msg.mine { mine } else { theirs }
+        if msg.action != nil { ActionRow(call: call, i: i, msg: msg) } else if msg.mine { mine } else { theirs }
     }
 
     var mine: some View {

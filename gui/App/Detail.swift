@@ -496,7 +496,7 @@ struct NoteBox: View {
 
     @ViewBuilder var box: some View {
         let st = call.q[i]
-        if st.note.isEmpty && !st.drafting && !call.noteOpen.contains(i) {
+        if st.note.isEmpty && !st.drafting && st.draftStatus == nil && !call.noteOpen.contains(i) {
             HStack(spacing: 10) {
                 Button { withAnimation(Motion.quick) { _ = call.noteOpen.insert(i) }; focusField("q\(i).note") } label: {
                     HStack(spacing: 6) { Image(systemName: "plus"); Text("Note for the agent") }
@@ -514,6 +514,15 @@ struct NoteBox: View {
                 }
                 AttachArea(call: call, key: "q\(i).note", text: Binding(get: { call.q[i].note }, set: { call.q[i].note = $0; call.noteTyped(i) }),
                            placeholder: "Anything the agent should know. Paste an image with ⌘V.", minHeight: 44)
+                if let status = st.draftStatus {
+                    HStack(spacing: 10) {
+                        Image(systemName: "exclamationmark.circle").foregroundColor(T.muted)
+                        Text(status).foregroundColor(T.muted)
+                        Spacer()
+                        LinkButton(title: "✦ Draft anyway") { call.draftNote(i, firm: true) }
+                        LinkButton(title: "Dismiss") { call.q[i].draftStatus = nil }
+                    }
+                }
                 HStack(spacing: 10) {
                     if st.drafted { Chip(text: "✦ Drafted from your chat") }
                     Spacer()

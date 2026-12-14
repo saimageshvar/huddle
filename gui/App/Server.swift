@@ -25,7 +25,17 @@ final class SocketServer {
     private static func serve(_ fd: Int32, _ store: Store) {
         var one: Int32 = 1
         setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
-        guard let line = readLine(fd), let req = try? JSONDecoder().decode(Request.self, from: line) else { close(fd); return }
+        guard let line = readLine(fd) else { close(fd); return }
+        if let o = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any], o["type"] as? String == "action" {
+            var result: (ok: Bool, text: String) = (false, "Huddle did not answer.")
+            DispatchQueue.main.sync {
+                result = store.perform(call: o["call"] as? String ?? "", name: o["name"] as? String ?? "", args: o["args"] as? [String: Any] ?? [:])
+            }
+            if var d = try? JSONSerialization.data(withJSONObject: ["ok": result.ok, "text": result.text]) { d.append(10); _ = writeAll(fd, d) }
+            close(fd)
+            return
+        }
+        guard let req = try? JSONDecoder().decode(Request.self, from: line) else { close(fd); return }
         DispatchQueue.main.async { store.add(req, fd: fd) }
         var b: UInt8 = 0
         while read(fd, &b, 1) > 0 {}

@@ -4,6 +4,7 @@ import Foundation
 
 setvbuf(stdout, nil, _IOLBF, 0)
 if let cmd = CommandLine.arguments.dropFirst().first, ["setup", "uninstall", "status", "help", "--help", "-h"].contains(cmd) { runCLI(cmd) }
+if CommandLine.arguments.dropFirst().first == "mcp" { runMcp() }
 let stdinData = FileHandle.standardInput.readDataToEndOfFile()
 
 func fileText(_ path: String) -> String? { try? String(contentsOfFile: path, encoding: .utf8) }
