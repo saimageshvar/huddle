@@ -5,27 +5,27 @@ import Foundation
 private func obj(_ props: [String: Any], required: [String] = []) -> [String: Any] {
     ["type": "object", "properties": props, "required": required]
 }
-private let qProp: [String: Any] = ["type": "integer", "description": "Question number, starting at 1. Defaults to the question on screen."]
-private let letterList: [String: Any] = ["type": "array", "items": ["type": "string"], "description": "Option letters such as a, b, or other for Something else."]
+private let qProp: [String: Any] = ["type": "integer", "description": "Question number, starting at 1. Defaults to the question this chat is about."]
+private let letterList: [String: Any] = ["type": "array", "items": ["type": "string"], "description": "Option letters (a, b, ...), 1-based numbers, or other for Something else. Option 2 is letter b."]
 
 private let tools: [[String: Any]] = [
     ["name": "get_state", "description": "Current answers, notes and tab of the question set.", "inputSchema": obj([:])],
     ["name": "select_options", "description": "Pick option letters on a question. Single-select questions take one letter.",
-     "inputSchema": obj(["q": qProp, "letters": letterList, "mode": ["type": "string", "enum": ["replace", "add", "remove"]]], required: ["letters"])],
+     "inputSchema": obj(["q": qProp, "letters": letterList, "mode": ["type": "string", "enum": ["replace", "add", "remove"], "description": "Multi-select questions: replace, add or remove. On single-select, remove unpicks and anything else replaces."]], required: ["letters"])],
     ["name": "set_other", "description": "Write the Something else answer and select it.",
      "inputSchema": obj(["q": qProp, "text": ["type": "string"]], required: ["text"])],
     ["name": "clear_answer", "description": "Clear the picked options and Something else text.", "inputSchema": obj(["q": qProp])],
-    ["name": "set_note", "description": "Write or append to the note for the main agent. Text must not be empty.",
-     "inputSchema": obj(["q": qProp, "text": ["type": "string", "minLength": 1], "mode": ["type": "string", "enum": ["replace", "append"]]], required: ["text"])],
+    ["name": "set_note", "description": "Write, append to, or clear the note for the main agent.",
+     "inputSchema": obj(["q": qProp, "text": ["type": "string", "description": "Required unless mode is clear."], "mode": ["type": "string", "enum": ["replace", "append", "clear"]]])],
     ["name": "open_tab", "description": "Show a question tab or the Review tab.",
-     "inputSchema": obj(["target": ["type": "string", "description": "A question number like \"2\", or \"review\"."]], required: ["target"])],
+     "inputSchema": obj(["target": ["type": "string", "description": "A question number like \"2\", or \"review\". Only for navigation the user asked for."]], required: ["target"])],
     ["name": "toggle_preview", "description": "Open or close an option's preview.",
      "inputSchema": obj(["q": qProp, "letter": ["type": "string"], "open": ["type": "boolean"]], required: ["letter"])],
-    ["name": "flag_send_back", "description": "Mark a question as wrongly asked, with the reason. Stages it only; the user sends it.",
-     "inputSchema": obj(["q": qProp, "reason": ["type": "string"]], required: ["reason"])],
-    ["name": "run_command", "description": "Run an in-app command: draft_note drafts the note from the discussion, draft_reason drafts why the question is wrong.",
-     "inputSchema": obj(["q": qProp, "name": ["type": "string", "enum": ["draft_note", "draft_reason"]]], required: ["name"])],
-    ["name": "propose", "description": "Ask the user to send the answers, dismiss the question, or send it back. Shows a confirmation card (or the send-back sheet); nothing happens until the user clicks.",
+    ["name": "flag_send_back", "description": "Mark a question as wrongly asked, with the reason, or unflag it with flagged false. Stages it only; the user sends it.",
+     "inputSchema": obj(["q": qProp, "reason": ["type": "string"], "flagged": ["type": "boolean", "description": "false to unflag."]])],
+    ["name": "close_send_back", "description": "Close the send-back sheet without sending.", "inputSchema": obj([:])],
+    ["name": "undo_last", "description": "Undo the most recent change made in this chat.", "inputSchema": obj([:])],
+    ["name": "propose", "description": "Ask the user to send the answers, dismiss the question, or send it back. Shows a confirmation card (or the send-back sheet); nothing happens until the user clicks. q and reason apply to send_back only.",
      "inputSchema": obj(["kind": ["type": "string", "enum": ["send_answers", "dismiss", "send_back"]], "q": qProp, "reason": ["type": "string"]], required: ["kind"])],
 ]
 

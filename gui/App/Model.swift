@@ -182,7 +182,7 @@ final class CallModel: ObservableObject, Identifiable {
         threads[qi].append(ChatMsg(mine: false, text: "", live: true))
         q[qi].input = ""
         attachments["q\(qi).chat"] = nil
-        if let id = ask(qi, "chat", "[Q\(qi + 1): \(header(qi))] \(body)", images: paths) {
+        if let id = ask(qi, "chat", "[Q\(qi + 1): \(header(qi))] \(body)\n\n" + turnBlock(), images: paths) {
             threads[qi][threads[qi].count - 1].req = id
         } else {
             fail(qi, "chat", "Could not start the assistant. Is the claude command installed?")
