@@ -26,6 +26,7 @@ struct ChatPane: View {
             StoryHeader(call: call)
             messages
             Divider()
+            SlashPalette(call: call, i: i)
             composer
         }.background(T.faint.opacity(0.5))
     }
@@ -128,7 +129,7 @@ struct ChatPane: View {
         HStack(alignment: .bottom, spacing: 8) {
             AttachArea(call: call, key: "q\(i).chat", text: $call.q[i].input,
                        placeholder: "Ask about this question · /note text drafts a note · Enter to send",
-                       minHeight: 56, maxHeight: 200, submitOnEnter: true) { call.sendChat(i, call.q[i].input) }
+                       minHeight: 56, maxHeight: 200, submitOnEnter: true) { if !call.runSlash(i, call.q[i].input) { call.sendChat(i, call.q[i].input) } }
             if busy {
                 Button { call.stopChat() } label: {
                     Image(systemName: "stop.fill").font(.system(size: 13)).frame(width: 38, height: 38)
@@ -152,7 +153,7 @@ extension ChatPane {
     }
 
     var sendButton: some View {
-        Button { call.sendChat(i, call.q[i].input) } label: {
+        Button { if !call.runSlash(i, call.q[i].input) { call.sendChat(i, call.q[i].input) } } label: {
             Image(systemName: "arrow.up").font(.system(size: 14, weight: .bold)).frame(width: 38, height: 38)
                 .foregroundColor(T.inkText)
                 .background(RoundedRectangle(cornerRadius: 10).fill(T.ink))
