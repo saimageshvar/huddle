@@ -83,12 +83,13 @@ final class CallModel: ObservableObject, Identifiable {
     private var streamBuf: [Int: String] = [:]
     private var streamFlushQueued = false
     var lastChatQ = 0
-    var oneShots: [String: OneShot] = [:]
+    @Published var oneShots: [String: OneShot] = [:]
     var checkedSig: [Int: String] = [:]
     @Published var warnings: [SourcedWarning] = []
     @Published var cost: Double = 0
     @Published var brief: CallBrief?
     var briefSent = false
+    var noteCheckSig = ""
     private var bag = Set<AnyCancellable>()
     private var labsSent = ""
     var respondHandler: ((Response) -> Void)?
