@@ -32,27 +32,38 @@ struct ChatPane: View {
     }
 
     var header: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "sparkle")
-                Text("Ask about it").fontWeight(.semibold).lineLimit(1).fixedSize()
-                Spacer()
-                if labs.enabled.contains(.compare) && call.live && call.request.questions[i].options.count > 1 {
-                    Button { call.compareOptions(i) } label: {
-                        HStack(spacing: 5) { Image(systemName: "tablecells"); Text("Compare") }
-                            .padding(.horizontal, 9).padding(.vertical, 6).overlay(RoundedRectangle(cornerRadius: 8).stroke(T.border))
-                    }.buttonStyle(.plain).pointer().disabled(busy).help("Ask for a side-by-side table of the options")
-                }
-                if zoomed { pickers }
-                Button { layout.zoomed.toggle() } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: zoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                        if zoomed { Text("Exit zoom") }
-                    }.padding(.horizontal, 9).padding(.vertical, 6).overlay(RoundedRectangle(cornerRadius: 8).stroke(T.border))
-                }.buttonStyle(.plain).pointer().help(zoomed ? "Exit zoom" : "Zoom the chat")
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { title; if !zoomed { pickers }; Spacer(minLength: 8); tools }
+            VStack(spacing: 8) {
+                HStack(spacing: 8) { title; Spacer(); tools }
+                if !zoomed { HStack(spacing: 8) { pickers; Spacer() } }
             }
-            if !zoomed { HStack(spacing: 8) { pickers; Spacer() } }
-        }.padding(.horizontal, 16).padding(.vertical, 10)
+        }.padding(.horizontal, 16).padding(.vertical, 8)
+    }
+
+    var title: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "sparkle")
+            Text("Ask about it").fontWeight(.semibold).lineLimit(1).fixedSize()
+        }
+    }
+
+    var tools: some View {
+        HStack(spacing: 8) {
+            if labs.enabled.contains(.compare) && call.live && call.request.questions[i].options.count > 1 {
+                Button { call.compareOptions(i) } label: {
+                    HStack(spacing: 5) { Image(systemName: "tablecells"); Text("Compare") }
+                        .padding(.horizontal, 9).padding(.vertical, 6).overlay(RoundedRectangle(cornerRadius: 8).stroke(T.border))
+                }.buttonStyle(.plain).pointer().disabled(busy).help("Ask for a side-by-side table of the options")
+            }
+            if zoomed { pickers }
+            Button { layout.zoomed.toggle() } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: zoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                    if zoomed { Text("Exit zoom") }
+                }.padding(.horizontal, 9).padding(.vertical, 6).overlay(RoundedRectangle(cornerRadius: 8).stroke(T.border))
+            }.buttonStyle(.plain).pointer().help(zoomed ? "Exit zoom" : "Zoom the chat")
+        }
     }
 
     var pickers: some View { HStack(spacing: 8) { ModelPicker(call: call); CostMeter(call: call) } }
@@ -99,23 +110,19 @@ struct ChatPane: View {
 
     var advisorCard: some View {
         Button { call.askAdvisor(i) } label: {
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "person.2.wave.2").font(.system(size: 15)).frame(width: 24)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Ask the advisor").fontWeight(.semibold)
-                    Text("A second, independent agent reviews this question and its choices and gives an opinion.")
-                        .font(.callout).foregroundColor(T.muted).multilineTextAlignment(.leading)
-                }
-                Spacer(minLength: 0)
+            HStack(spacing: 6) {
+                Image(systemName: "person.2.wave.2").foregroundColor(T.accent)
+                Text("Ask the advisor").fontWeight(.semibold)
             }
-            .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(T.border))
-            .contentShape(RoundedRectangle(cornerRadius: 12))
+            .padding(.horizontal, 12).padding(.vertical, 6)
+            .overlay(Capsule().stroke(T.accent.opacity(0.6)))
+            .contentShape(Capsule()).hoverTint(14)
         }.buttonStyle(.plain).pointer()
+        .help("A second, independent agent reviews this question and its choices and gives an opinion")
     }
 
     var chips: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        FlowRow(spacing: 8) {
             advisorCard
             ForEach(["Explain the question in simpler terms", "What would you pick, and why?"], id: \.self) { s in
                 Button { call.sendChat(i, s) } label: {
@@ -129,7 +136,7 @@ struct ChatPane: View {
         HStack(alignment: .bottom, spacing: 8) {
             AttachArea(call: call, key: "q\(i).chat", text: $call.q[i].input,
                        placeholder: "Ask about this question · /note text drafts a note · Enter to send",
-                       minHeight: 56, maxHeight: 200, submitOnEnter: true) { if !call.runSlash(i, call.q[i].input) { call.sendChat(i, call.q[i].input) } }
+                       minHeight: 96, maxHeight: 320, submitOnEnter: true) { if !call.runSlash(i, call.q[i].input) { call.sendChat(i, call.q[i].input) } }
             if busy {
                 Button { call.stopChat() } label: {
                     Image(systemName: "stop.fill").font(.system(size: 13)).frame(width: 38, height: 38)

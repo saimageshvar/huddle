@@ -34,7 +34,7 @@ struct Sidebar: View {
                 Text("\(store.waiting)").font(.callout)
                     .padding(.horizontal, 8).padding(.vertical, 2)
                     .overlay(Capsule().stroke(T.border))
-            }.padding(16)
+            }.padding(.horizontal, 16).frame(height: LayoutState.barHeight)
             ScrollView {
                 VStack(spacing: 0) {
                     ForEach(store.calls) { c in InboxRow(store: store, call: c).transition(.opacity) }
@@ -44,9 +44,6 @@ struct Sidebar: View {
                     ForEach(store.watches) { w in WatchRow(store: store, w: w) }
                 }
             }
-            Divider()
-            Text("Listening in the menu bar").font(.callout).foregroundColor(T.muted)
-                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).frame(height: LayoutState.footerHeight)
         }.background(T.faint)
     }
 }

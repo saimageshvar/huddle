@@ -96,7 +96,7 @@ struct DetailView: View {
                 OutlineButton(title: "Dismiss", icon: "xmark") { dismissQuestion() }.help("Drop the question so you can talk first (Esc twice)")
                 OutlineButton(title: "Send back…", icon: "arrow.uturn.left") { openSendBack() }
             }
-        }.padding(.horizontal, 20).frame(height: LayoutState.footerHeight)
+        }.padding(.horizontal, 20).frame(height: LayoutState.barHeight)
     }
 
     func dismissQuestion() { store.respond(call, Response(kind: "dismiss", answers: nil, annotations: nil, reason: nil)) }
@@ -113,13 +113,13 @@ struct DetailView: View {
                           icon: call.answered(i) ? "checkmark.circle.fill" : "circle",
                           iconColor: call.answered(i) ? T.done : nil,
                           warn: call.warnings.contains { $0.w.q == i },
-                          badge: !call.q[i].note.isEmpty, chat: !call.threads[i].isEmpty) { animate { call.tab = i } }
+                          badge: !call.q[i].note.isEmpty) { animate { call.tab = i } }
                     .accessibilityLabel("\(call.header(i)), \(call.answered(i) ? "answered" : "unanswered")")
             }
-            if !call.single { TabButton(ns: tabNS, selected: call.tab == call.q.count, label: "Review", icon: nil, badge: false, chat: false) { animate { call.tab = call.q.count } } }
+            if !call.single { TabButton(ns: tabNS, selected: call.tab == call.q.count, label: "Review", icon: nil, badge: false) { animate { call.tab = call.q.count } } }
             Spacer()
         }
-        .padding(.horizontal, 20).padding(.top, 14)
+        .padding(.horizontal, 20).padding(.top, 8)
         .background(alignment: .bottom) { Rectangle().fill(T.border).frame(height: 1) }
     }
 
@@ -161,7 +161,7 @@ struct DetailView: View {
                     store.respond(call, call.answerResponse())
                 }
             }
-        }.padding(.horizontal, 20).padding(.vertical, 14)
+        }.padding(.horizontal, 20).frame(height: LayoutState.barHeight)
     }
 }
 
@@ -208,7 +208,6 @@ struct TabButton: View {
     var iconColor: Color? = nil
     var warn = false
     let badge: Bool
-    let chat: Bool
     let action: () -> Void
     @StateObject private var hover = Flag()
     var body: some View {
@@ -217,10 +216,9 @@ struct TabButton: View {
                 if let icon = icon { Image(systemName: icon).font(.system(size: 13)).foregroundColor(iconColor ?? (selected ? T.ink : T.muted)).contentTransition(.symbolEffect(.replace)) }
                 Text(label).fontWeight(selected ? .semibold : .regular).foregroundColor(selected ? T.ink : T.ink.opacity(0.8))
                 if warn { Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 12)).foregroundColor(T.note).transition(.scale.combined(with: .opacity)) }
-                if badge { Image(systemName: "pencil.circle.fill").font(.system(size: 13)).foregroundColor(T.note) }
-                if chat { Image(systemName: "bubble.left.fill").font(.system(size: 13)).foregroundColor(T.accent) }
+                if badge { Image(systemName: "bubble.left.fill").font(.system(size: 13)).foregroundColor(T.accent).help("Has a note") }
             }
-            .padding(.horizontal, 18).padding(.vertical, 9)
+            .padding(.horizontal, 16).padding(.vertical, 7)
             .background {
                 if selected {
                     ZStack {
@@ -383,6 +381,7 @@ struct OptionCard: View {
     var compact = false
     var maxPreview: CGFloat = 280
     @StateObject private var hover = Flag()
+    @StateObject private var overTools = Flag()
 
     var body: some View {
         let o = call.request.questions[i].options[oi]
@@ -412,7 +411,8 @@ struct OptionCard: View {
                     if let d = o.description, !d.isEmpty { Text(d).font(.callout).foregroundColor(T.muted) }
                 }
                 Spacer()
-                VerifyOptionButton(call: call, i: i, oi: oi)
+                HStack(spacing: 6) {
+                VerifyOptionButton(call: call, i: i, oi: oi, compact: compact)
                 OptionButButton(call: call, i: i, oi: oi)
                 if o.preview != nil {
                     Button { animate { call.q[i].previewOpen = open ? nil : oi } } label: {
@@ -424,6 +424,7 @@ struct OptionCard: View {
                     .accessibilityLabel("\(open ? "Hide" : "Show") preview for \(label)")
                     .help(open ? "Hide preview" : "Show preview")
                 }
+                }.onHover { h in withAnimation(Motion.quick) { overTools.on = h } }
             }.padding(12)
             if open, let p = o.preview {
                 Rectangle().fill(T.border).frame(height: 1).mask(DashedRule())
@@ -434,8 +435,8 @@ struct OptionCard: View {
                 .transition(.opacity)
             }
         }
-        .background(RoundedRectangle(cornerRadius: 10).fill(on ? T.accent.opacity(0.08) : hover.on ? T.ink.opacity(0.03) : Color.clear))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(on ? T.accent : hover.on ? T.ink.opacity(0.35) : T.border, lineWidth: on ? 2 : 1))
+        .background(RoundedRectangle(cornerRadius: 10).fill(on ? T.accent.opacity(0.08) : hover.on && !overTools.on ? T.ink.opacity(0.03) : Color.clear))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(on ? T.accent : hover.on && !overTools.on ? T.ink.opacity(0.35) : T.border, lineWidth: on ? 2 : 1))
         .animation(Motion.quick, value: on)
         .overlay { if focused { FocusRing() } }
         .contentShape(Rectangle())

@@ -291,7 +291,7 @@ struct HoverTint: ViewModifier {
     @StateObject private var hover = Flag()
     func body(content: Content) -> some View {
         content
-            .background(RoundedRectangle(cornerRadius: radius).fill(T.ink.opacity(hover.on ? 0.05 : 0)))
+            .background(RoundedRectangle(cornerRadius: radius).fill(T.ink.opacity(hover.on ? 0.09 : 0)))
             .onHover { h in withAnimation(Motion.quick) { hover.on = h } }
     }
 }

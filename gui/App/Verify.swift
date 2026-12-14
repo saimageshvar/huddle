@@ -36,13 +36,15 @@ struct VerifyOptionButton: View {
     @ObservedObject var labs = Labs.shared
     let i: Int
     let oi: Int
+    var compact = false
     var body: some View {
         if labs.enabled.contains(.checkClaim) && call.live {
             Button { call.verifyOption(i, oi) } label: {
-                Image(systemName: "checkmark.seal").font(.callout).padding(.horizontal, 6).padding(.vertical, 4)
+                HStack(spacing: 4) { Image(systemName: "magnifyingglass"); if !compact { Text("Fact-check") } }
+                    .font(.callout).padding(.horizontal, 8).padding(.vertical, 4)
                     .overlay(RoundedRectangle(cornerRadius: 6).stroke(T.border)).hoverTint(6)
             }.buttonStyle(.plain).pointer().disabled(call.chatBusy)
-            .help("Ask the assistant to verify this option's claims in the code and transcript")
+            .help("Fact-check: the assistant checks this option's claims against the code and transcript")
         }
     }
 }
