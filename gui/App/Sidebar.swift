@@ -37,8 +37,8 @@ struct Sidebar: View {
             }.padding(16)
             ScrollView {
                 VStack(spacing: 0) {
-                    ForEach(store.calls) { c in InboxRow(store: store, call: c) }
-                }
+                    ForEach(store.calls) { c in InboxRow(store: store, call: c).transition(.opacity) }
+                }.animation(Motion.quick, value: store.calls.map(\.id))
             }
             Divider()
             Text("Listening in the menu bar").font(.callout).foregroundColor(T.muted)

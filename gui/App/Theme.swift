@@ -269,10 +269,21 @@ struct AttachArea: View {
 
 /// Short UI motion that turns off with Reduce Motion; the divider drag never goes through it.
 enum Motion {
+    static var gentle: Animation? { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : .smooth(duration: 0.26) }
     static var quick: Animation? { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : .snappy(duration: 0.18) }
 }
 
 func animate(_ change: () -> Void) { withAnimation(Motion.quick, change) }
+
+/// A chat row fades and rises once when it first appears; a row older than half a second (a recycled or rebuilt one) shows at once. Render-only, so streaming height and scrolling are untouched.
+struct Arrive: ViewModifier {
+    @StateObject private var shown: Flag
+    init(born: Date) { _shown = StateObject(wrappedValue: Flag(Motion.gentle == nil || Date().timeIntervalSince(born) > 0.5)) }
+    func body(content: Content) -> some View {
+        content.opacity(shown.on ? 1 : 0).offset(y: shown.on ? 0 : 8)
+            .onAppear { if !shown.on { withAnimation(Motion.gentle) { shown.on = true } } }
+    }
+}
 
 /// Hover tint for anything clickable; a StateObject so a parent redraw does not reset it.
 struct HoverTint: ViewModifier {

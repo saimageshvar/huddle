@@ -283,13 +283,13 @@ struct ActionRow: View {
                 if n.confirm != nil {
                     if let r = n.resolution { Text(r).font(.caption).foregroundColor(T.muted) }
                     else if call.live {
-                        LinkButton(title: "Cancel") { call.resolveAction(i, msg.id, accept: false) }
+                        LinkButton(title: "Cancel") { animate { call.resolveAction(i, msg.id, accept: false) } }
                         LinkButton(title: n.confirm == .dismiss ? "Dismiss" : "Send") { call.resolveAction(i, msg.id, accept: true) }
                     }
                 } else if n.undone {
                     Text("Undone").font(.caption).foregroundColor(T.muted)
                 } else if call.live {
-                    LinkButton(title: "↩ Undo") { call.undoAction(i, msg.id) }
+                    LinkButton(title: "↩ Undo") { animate { call.undoAction(i, msg.id) } }
                 }
             }
             .padding(.horizontal, 12).padding(.vertical, 8)

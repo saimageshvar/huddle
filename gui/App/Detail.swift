@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct DetailView: View {
+    @Namespace private var tabNS
     @ObservedObject var store: Store
     @ObservedObject var call: CallModel
     @ObservedObject var layout = LayoutState.shared
@@ -72,6 +73,7 @@ struct DetailView: View {
                 Button { animate { call.tab = i } } label: {
                     Image(systemName: call.answered(i) ? "checkmark.circle.fill" : (call.tab == i ? "circle.inset.filled" : "circle"))
                         .foregroundColor(call.tab == i ? T.ink : T.muted)
+                        .contentTransition(.symbolEffect(.replace))
                 }.buttonStyle(.plain).pointer().help(call.header(i))
                 .accessibilityLabel("Question \(i + 1), \(call.header(i)), \(call.answered(i) ? "answered" : "unanswered")")
                 .accessibilityAddTraits(call.tab == i ? .isSelected : [])
@@ -107,13 +109,13 @@ struct DetailView: View {
     var tabs: some View {
         HStack(alignment: .bottom, spacing: 2) {
             ForEach(0..<call.q.count, id: \.self) { i in
-                TabButton(selected: call.tab == i, label: call.header(i),
+                TabButton(ns: tabNS, selected: call.tab == i, label: call.header(i),
                           icon: call.answered(i) ? "checkmark.circle.fill" : "circle",
                           iconColor: call.answered(i) ? T.done : nil,
                           badge: !call.q[i].note.isEmpty, chat: !call.threads[i].isEmpty) { animate { call.tab = i } }
                     .accessibilityLabel("\(call.header(i)), \(call.answered(i) ? "answered" : "unanswered")")
             }
-            if !call.single { TabButton(selected: call.tab == call.q.count, label: "Review", icon: nil, badge: false, chat: false) { animate { call.tab = call.q.count } } }
+            if !call.single { TabButton(ns: tabNS, selected: call.tab == call.q.count, label: "Review", icon: nil, badge: false, chat: false) { animate { call.tab = call.q.count } } }
             Spacer()
         }
         .padding(.horizontal, 20).padding(.top, 14)
@@ -198,6 +200,7 @@ struct SplitPane: View {
 
 /// Folder tab (mocks 1, 2, 6): the selected one is outlined on three sides and covers the strip's bottom rule.
 struct TabButton: View {
+    let ns: Namespace.ID
     let selected: Bool
     let label: String
     let icon: String?
@@ -209,7 +212,7 @@ struct TabButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 7) {
-                if let icon = icon { Image(systemName: icon).font(.system(size: 13)).foregroundColor(iconColor ?? (selected ? T.ink : T.muted)) }
+                if let icon = icon { Image(systemName: icon).font(.system(size: 13)).foregroundColor(iconColor ?? (selected ? T.ink : T.muted)).contentTransition(.symbolEffect(.replace)) }
                 Text(label).fontWeight(selected ? .semibold : .regular).foregroundColor(selected ? T.ink : T.ink.opacity(0.8))
                 if badge { Image(systemName: "pencil.circle.fill").font(.system(size: 13)).foregroundColor(T.note) }
                 if chat { Image(systemName: "bubble.left.fill").font(.system(size: 13)).foregroundColor(T.accent) }
@@ -217,8 +220,10 @@ struct TabButton: View {
             .padding(.horizontal, 18).padding(.vertical, 9)
             .background {
                 if selected {
-                    UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8).fill(T.page)
-                    OpenBottomTab(radius: 8).stroke(T.border, lineWidth: 1)
+                    ZStack {
+                        UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8).fill(T.page)
+                        OpenBottomTab(radius: 8).stroke(T.border, lineWidth: 1)
+                    }.matchedGeometryEffect(id: "selectedTab", in: ns)
                 }
             }
             .background { if !selected && hover.on { RoundedRectangle(cornerRadius: 8).fill(T.faint) } }
@@ -349,6 +354,7 @@ struct Marker: View {
     var body: some View {
         Image(systemName: multi ? (on ? "checkmark.square.fill" : "square") : (on ? "largecircle.fill.circle" : "circle"))
             .foregroundColor(on ? T.accent : T.muted).font(.title3)
+            .contentTransition(.symbolEffect(.replace))
     }
 }
 
@@ -421,6 +427,7 @@ struct OptionCard: View {
         }
         .background(RoundedRectangle(cornerRadius: 10).fill(on ? T.accent.opacity(0.08) : hover.on ? T.ink.opacity(0.03) : Color.clear))
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(on ? T.accent : hover.on ? T.ink.opacity(0.35) : T.border, lineWidth: on ? 2 : 1))
+        .animation(Motion.quick, value: on)
         .overlay { if focused { FocusRing() } }
         .contentShape(Rectangle())
         .onHover { h in withAnimation(Motion.quick) { hover.on = h } }
@@ -468,6 +475,7 @@ struct OtherCard: View {
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 10).fill(on ? T.accent.opacity(0.08) : Color.clear))
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(on ? T.accent : T.border, lineWidth: on ? 2 : 1))
+        .animation(Motion.quick, value: on)
         .overlay { if call.kbFocus[i] == oi { FocusRing() } }
         .contentShape(Rectangle())
         .pointer()

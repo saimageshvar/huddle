@@ -56,7 +56,7 @@ struct ChatPane: View {
                     if thread.isEmpty {
                         Text("Ask the assistant about this question. It has read the conversation.").foregroundColor(T.muted)
                     }
-                    ForEach(thread) { m in MsgView(call: call, i: i, msg: m) }
+                    ForEach(thread) { m in MsgView(call: call, i: i, msg: m).modifier(Arrive(born: m.time)) }
                     if let who = call.waitingOn[i], !busy {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)
