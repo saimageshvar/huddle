@@ -136,6 +136,9 @@ enum MD {
 
 struct MarkdownView: View {
     let text: String
+    var linkRoot: String? = nil
+
+    func linked(_ t: AttributedString) -> AttributedString { linkRoot.map { EvidenceLinks.linked(t, root: $0) } ?? t }
     var body: some View {
         let blocks = MD.parse(text)
         VStack(alignment: .leading, spacing: 10) {
@@ -147,7 +150,7 @@ struct MarkdownView: View {
 
     @ViewBuilder func view(_ b: MDBlock) -> some View {
         switch b {
-        case .paragraph(_, let t): Text(t).fixedSize(horizontal: false, vertical: true)
+        case .paragraph(_, let t): Text(linked(t)).fixedSize(horizontal: false, vertical: true)
         case .quote(_, let t):
             HStack(spacing: 10) {
                 Rectangle().fill(T.border).frame(width: 3)
@@ -161,7 +164,7 @@ struct MarkdownView: View {
                 ForEach(Array(l.items.enumerated()), id: \.offset) { _, it in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(it.marker).foregroundColor(T.muted).frame(minWidth: 14, alignment: .trailing)
-                        Text(it.text).fixedSize(horizontal: false, vertical: true)
+                        Text(linked(it.text)).fixedSize(horizontal: false, vertical: true)
                     }.padding(.leading, CGFloat(it.depth) * 18)
                 }
             }

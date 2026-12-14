@@ -333,7 +333,7 @@ struct MsgView: View {
             } else if msg.failed {
                 Text(msg.text).foregroundColor(.red)
             } else {
-                MarkdownView(text: shown)
+                MarkdownView(text: shown, linkRoot: !msg.live && labs.enabled.contains(.evidenceLinks) ? call.request.cwd : nil)
             }
             if msg.live && !shown.isEmpty {
                 TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
