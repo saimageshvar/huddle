@@ -382,6 +382,7 @@ struct OptionCard: View {
     var maxPreview: CGFloat = 280
     @StateObject private var hover = Flag()
     @StateObject private var overTools = Flag()
+    @ObservedObject var labs = Labs.shared
 
     var body: some View {
         let o = call.request.questions[i].options[oi]
@@ -410,10 +411,7 @@ struct OptionCard: View {
                     }
                     if let d = o.description, !d.isEmpty { Text(d).font(.callout).foregroundColor(T.muted) }
                 }
-                Spacer()
-                HStack(spacing: 6) {
-                VerifyOptionButton(call: call, i: i, oi: oi, compact: compact)
-                OptionButButton(call: call, i: i, oi: oi)
+                Spacer(minLength: 8)
                 if o.preview != nil {
                     Button { animate { call.q[i].previewOpen = open ? nil : oi } } label: {
                         HStack(spacing: 4) { Image(systemName: "eye"); if !compact { Text("Preview") }; Image(systemName: open ? "chevron.up" : "chevron.down") }
@@ -423,9 +421,28 @@ struct OptionCard: View {
                     }.buttonStyle(.plain).pointer()
                     .accessibilityLabel("\(open ? "Hide" : "Show") preview for \(label)")
                     .help(open ? "Hide preview" : "Show preview")
+                    .fixedSize()
+                    .onHover { h in withAnimation(Motion.quick) { overTools.on = h } }
                 }
-                }.onHover { h in withAnimation(Motion.quick) { overTools.on = h } }
             }.padding(12)
+            let tools = call.live && (labs.enabled.contains(.checkClaim) || labs.enabled.contains(.optionBut))
+            if tools || (on && call.live) {
+                HStack(spacing: 6) {
+                    VerifyOptionButton(call: call, i: i, oi: oi)
+                    OptionButButton(call: call, i: i, oi: oi)
+                    Spacer(minLength: 8)
+                    if on && call.live {
+                        Button { call.advance() } label: {
+                            HStack(spacing: 4) { Text(call.advanceTitle); Image(systemName: "arrow.right") }
+                                .font(.callout.weight(.semibold)).foregroundColor(.white)
+                                .padding(.horizontal, 10).padding(.vertical, 4)
+                                .background(RoundedRectangle(cornerRadius: 6).fill(T.accent))
+                        }.buttonStyle(.plain).pointer().fixedSize().help("Return").transition(.opacity)
+                    }
+                }
+                .onHover { h in withAnimation(Motion.quick) { overTools.on = h } }
+                .padding(.leading, 68).padding(.trailing, 12).padding(.bottom, 10).padding(.top, -4)
+            }
             if open, let p = o.preview {
                 Rectangle().fill(T.border).frame(height: 1).mask(DashedRule())
                 Group {

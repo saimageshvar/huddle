@@ -462,6 +462,8 @@ final class CallModel: ObservableObject, Identifiable {
     var shortId: String { "#" + request.sessionId.prefix(6) }
     var live: Bool { state == .pending }
     var single: Bool { q.count == 1 }
+    var advanceTitle: String { single ? "Send answer" : tab + 1 < q.count ? "Next" : "Review" }
+    func advance() { if single { respondHandler?(answerResponse()) } else { animate { tab += 1 } } }
 
     func otherIndex(_ i: Int) -> Int { request.questions[i].options.count }
 

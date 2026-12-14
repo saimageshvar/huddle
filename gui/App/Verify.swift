@@ -36,13 +36,12 @@ struct VerifyOptionButton: View {
     @ObservedObject var labs = Labs.shared
     let i: Int
     let oi: Int
-    var compact = false
     var body: some View {
         if labs.enabled.contains(.checkClaim) && call.live {
             Button { call.verifyOption(i, oi) } label: {
-                HStack(spacing: 4) { Image(systemName: "magnifyingglass"); if !compact { Text("Fact-check") } }
-                    .font(.callout).padding(.horizontal, 8).padding(.vertical, 4)
-                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(T.border)).hoverTint(6)
+                HStack(spacing: 4) { Image(systemName: "magnifyingglass"); Text("Fact-check") }
+                    .font(.caption).foregroundColor(T.muted).padding(.horizontal, 6).padding(.vertical, 3)
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(T.border)).hoverTint(6).fixedSize()
             }.buttonStyle(.plain).pointer().disabled(call.chatBusy)
             .help("Fact-check: the assistant checks this option's claims against the code and transcript")
         }
@@ -67,8 +66,9 @@ struct OptionButButton: View {
     var body: some View {
         if labs.enabled.contains(.optionBut) && call.live {
             Button { animate { call.optionBut(i, oi) } } label: {
-                Text("…but").font(.callout).padding(.horizontal, 7).padding(.vertical, 4)
-                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(T.border)).hoverTint(6)
+                HStack(spacing: 4) { Image(systemName: "pencil.line"); Text("This, but…") }
+                    .font(.caption).foregroundColor(T.muted).padding(.horizontal, 6).padding(.vertical, 3)
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(T.border)).hoverTint(6).fixedSize()
             }.buttonStyle(.plain).pointer().help("Answer with this option plus a change of your own")
         }
     }
