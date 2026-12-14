@@ -24,6 +24,8 @@ private let tools: [[String: Any]] = [
     ["name": "flag_send_back", "description": "Mark a question as wrongly asked, with the reason, or unflag it with flagged false. Stages it only; the user sends it.",
      "inputSchema": obj(["q": qProp, "reason": ["type": "string"], "flagged": ["type": "boolean", "description": "false to unflag."]])],
     ["name": "close_send_back", "description": "Close the send-back sheet without sending.", "inputSchema": obj([:])],
+    ["name": "remember_rule", "description": "Offer to save a lasting preference the user stated, applied to future questions. Shows a card; saved only when the user clicks Remember. Only when the Remember my rules lab is on.",
+     "inputSchema": obj(["text": ["type": "string", "description": "The rule in the user's words, one line."]], required: ["text"])],
     ["name": "undo_last", "description": "Undo the most recent change made in this chat.", "inputSchema": obj([:])],
     ["name": "propose", "description": "Ask the user to send the answers, dismiss the question, or send it back. Shows a confirmation card (or the send-back sheet); nothing happens until the user clicks. q and reason apply to send_back only.",
      "inputSchema": obj(["kind": ["type": "string", "enum": ["send_answers", "dismiss", "send_back"]], "q": qProp, "reason": ["type": "string"]], required: ["kind"])],

@@ -102,7 +102,11 @@ final class Labs: ObservableObject {
 
     /// The instructions of every flag that is on, as one block for the next chat message; empty when none adds any.
     var promptBlock: String {
-        let parts = Lab.allCases.filter { enabled.contains($0) }.compactMap { $0.promptSection }
+        var parts = Lab.allCases.filter { enabled.contains($0) }.compactMap { $0.promptSection }
+        if enabled.contains(.prefMemory) {
+            let rules = Rules.shared.list
+            parts.append("- The user's standing rules. Apply them to every question; when an option matches or breaks one, say so (\"Matches your rule: …\"). When the user states a new lasting preference, offer to keep it with the huddle tool remember_rule (it asks the user first)." + (rules.isEmpty ? " No rules yet." : "\n" + rules.map { "  - " + $0 }.joined(separator: "\n")))
+        }
         return parts.isEmpty ? "" : "<huddle_labs>\nThese replace any earlier huddle_labs block.\n" + parts.joined(separator: "\n") + "\n</huddle_labs>"
     }
 }

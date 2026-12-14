@@ -1,6 +1,9 @@
 import SwiftUI
 
-enum ConfirmKind { case sendAnswers, dismiss }
+enum ConfirmKind: Equatable {
+    case sendAnswers, dismiss, rule(String)
+    var outward: Bool { self == .sendAnswers || self == .dismiss }
+}
 
 struct ActionNote {
     var summary: String
@@ -99,10 +102,12 @@ extension CallModel {
         insertAction(note)
     }
 
+    func insertConfirm(_ note: ActionNote) { insertAction(note) }
+
     private func insertAction(_ note: ActionNote) {
         let qi = min(lastChatQ, threads.count - 1)
-        if note.confirm != nil {
-            for k in threads.indices { for j in threads[k].indices where threads[k][j].action?.confirm != nil && threads[k][j].action?.resolution == nil { threads[k][j].action?.resolution = "Replaced" } }
+        if note.confirm?.outward == true {
+            for k in threads.indices { for j in threads[k].indices where threads[k][j].action?.confirm?.outward == true && threads[k][j].action?.resolution == nil { threads[k][j].action?.resolution = "Replaced" } }
         }
         var m = ChatMsg(mine: false, text: "")
         m.action = note
@@ -122,6 +127,7 @@ extension CallModel {
             withAnimation(Motion.quick) { sendBackOpen = false }
             return (true, "Applied.")
         case "undo_last": return undoLast()
+        case "remember_rule": return proposeRule(a)
         default: break
         }
         guard let qi = questionArg(a) else { return (false, "Rejected: no such question. Use q between 1 and \(q.count).") }
@@ -269,6 +275,7 @@ extension CallModel {
         switch n.confirm {
         case .sendAnswers: respondHandler?(answerResponse())
         case .dismiss: respondHandler?(Response(kind: "dismiss", answers: nil, annotations: nil, reason: nil))
+        case .rule(let r): Rules.shared.add(r)
         case nil: break
         }
     }
@@ -288,7 +295,7 @@ struct ActionRow: View {
                     if let r = n.resolution { Text(r).font(.caption).foregroundColor(T.muted) }
                     else if call.live {
                         LinkButton(title: "Cancel") { animate { call.resolveAction(i, msg.id, accept: false) } }
-                        LinkButton(title: n.confirm == .dismiss ? "Dismiss" : "Send") { call.resolveAction(i, msg.id, accept: true) }
+                        LinkButton(title: n.confirm == .dismiss ? "Dismiss" : n.confirm == .sendAnswers ? "Send" : "Remember") { call.resolveAction(i, msg.id, accept: true) }
                     }
                 } else if n.undone {
                     Text("Undone").font(.caption).foregroundColor(T.muted)

@@ -1,9 +1,9 @@
 import SwiftUI
 
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case general = "General", labs = "Labs"
+    case general = "General", rules = "My rules", labs = "Labs"
     var id: String { rawValue }
-    var icon: String { self == .general ? "gearshape" : "flask" }
+    var icon: String { self == .general ? "gearshape" : self == .rules ? "list.bullet.rectangle" : "flask" }
 }
 
 final class SettingsState: ObservableObject {
@@ -36,6 +36,7 @@ struct SettingsView: View {
                 Group {
                     switch state.section {
                     case .general: GeneralSettings()
+                    case .rules: RulesSettings()
                     case .labs: LabsSettings()
                     }
                 }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
