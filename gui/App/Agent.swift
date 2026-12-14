@@ -77,7 +77,7 @@ func promptResource(_ name: String) -> String {
 /// A headless `claude -p` over stream-json, one per question call, started on first use. It runs in its own
 /// process group so stopping it also takes down anything it spawned.
 final class SideAgent {
-    enum Kind { case delta, split, tool, waiting, done, error }
+    enum Kind { case delta, split, tool, waiting, done, error, cost }
     let model: String
     let effort: String
     private(set) var sessionId: String
@@ -245,6 +245,7 @@ final class SideAgent {
                 case "result":
                     lock.lock(); if !lifecycleSeen, !queue.isEmpty { queue.removeFirst() }; lock.unlock()
                     textSeen = false
+                    if let c = e["total_cost_usd"] as? Double { emit(req, .cost, String(c)) }
                     if e["is_error"] as? Bool == true { emit(req, .error, e["result"] as? String ?? "Error") } else { emit(req, .done, "") }
                     if let who = openAgents.values.first, e["is_error"] as? Bool != true {
                         waitingShown = true

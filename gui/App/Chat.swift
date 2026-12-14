@@ -54,7 +54,7 @@ struct ChatPane: View {
         }.padding(.horizontal, 16).padding(.vertical, 10)
     }
 
-    var pickers: some View { ModelPicker() }
+    var pickers: some View { HStack(spacing: 8) { ModelPicker(call: call); CostMeter(call: call) } }
 
     var messages: some View {
         _ = ScrollIntent.shared
@@ -372,6 +372,8 @@ final class PickerState: ObservableObject {
 
 /// One pill for model and effort. Its popover lists model names; the one under the pointer shows its efforts beside it.
 struct ModelPicker: View {
+    var call: CallModel? = nil
+    @ObservedObject var labs = Labs.shared
     @ObservedObject var prefs = PrefsObject.shared
     @StateObject private var st = PickerState()
 
@@ -379,7 +381,7 @@ struct ModelPicker: View {
         Button { st.hot = prefs.model; st.open.toggle() } label: {
             HStack(spacing: 6) {
                 Image(systemName: "cpu")
-                Text("\(Prefs.modelName(prefs.model)) · \(prefs.effort.capitalized)").lineLimit(1)
+                Text("\(shownModel) · \(prefs.effort.capitalized)").lineLimit(1)
                 Image(systemName: "chevron.down").font(.caption)
             }
             .padding(.horizontal, 10).padding(.vertical, 6)
@@ -392,21 +394,30 @@ struct ModelPicker: View {
         .popover(isPresented: Binding(get: { st.open }, set: { st.open = $0 }), arrowEdge: .bottom) { panel }
     }
 
+    var auto: Bool { labs.enabled.contains(.autoModel) && call != nil }
+    var current: String { auto ? call!.effectiveModel : prefs.model }
+    var shownModel: String {
+        guard auto, let c = call else { return Prefs.modelName(prefs.model) }
+        return c.modelOverride == nil ? "Auto: " + Prefs.modelName(c.autoModel) : Prefs.modelName(c.effectiveModel)
+    }
+
     var panel: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 6) {
                 VStack(spacing: 2) {
                     ForEach(Prefs.models, id: \.id) { m in
-                        PickerRow(title: m.name, checked: prefs.model == m.id, lit: st.hot == m.id, chevron: true) {
-                            prefs.model = m.id; st.open = false
+                        PickerRow(title: m.name, checked: current == m.id, lit: st.hot == m.id, chevron: true) {
+                            if auto, let c = call { c.modelOverride = m.id } else { prefs.model = m.id }
+                            st.open = false
                         } hover: { if $0 { st.hot = m.id } }
                     }
                 }.frame(width: 150)
                 Rectangle().fill(T.border).frame(width: 1)
                 VStack(spacing: 2) {
                     ForEach(Prefs.efforts, id: \.self) { e in
-                        PickerRow(title: e.capitalized, checked: prefs.model == st.hot && prefs.effort == e, lit: false, chevron: false) {
-                            prefs.model = st.hot; prefs.effort = e; st.open = false
+                        PickerRow(title: e.capitalized, checked: current == st.hot && prefs.effort == e, lit: false, chevron: false) {
+                            if auto, let c = call { c.modelOverride = st.hot } else { prefs.model = st.hot }
+                            prefs.effort = e; st.open = false
                         } hover: { _ in }
                     }
                 }.frame(width: 118)

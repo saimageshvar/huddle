@@ -92,6 +92,8 @@ final class CallModel: ObservableObject, Identifiable {
     var noteCheckSig = ""
     var precedentCache: [Int: [Precedent]] = [:]
     var precedentSent = Set<Int>()
+    @Published var modelOverride: String?
+    var agentCostBase = 0.0
     @Published var ghostDismissed: [Int: String] = [:]
     private var bag = Set<AnyCancellable>()
     private var labsSent = ""
@@ -147,13 +149,14 @@ final class CallModel: ObservableObject, Identifiable {
     // MARK: side agent
 
     private func ask(_ qi: Int, _ kind: String, _ text: String, images: [String] = []) -> Int? {
-        if let a = agent, a.model != Prefs.model || a.effort != Prefs.effort {
+        if let a = agent, a.model != effectiveModel || a.effort != Prefs.effort {
             sessionId = a.sessionId
             a.stop()
             agent = nil
         }
         if agent == nil {
-            agent = SideAgent(request: request, callId: id.uuidString, model: Prefs.model, effort: Prefs.effort, resume: sessionId)
+            agent = SideAgent(request: request, callId: id.uuidString, model: effectiveModel, effort: Prefs.effort, resume: sessionId)
+            agentCostBase = 0
             agent?.onEvent = { [weak self] r, k, t in self?.handle(r, k, t) }
             if ProcessInfo.processInfo.environment["HUDDLE_DEBUG"] == "1" {
                 let path = callDir + "/agent.log"
@@ -331,6 +334,7 @@ final class CallModel: ObservableObject, Identifiable {
     }
 
     private func handle(_ r: Int, _ kind: SideAgent.Kind, _ text: String) {
+        if kind == .cost { noteCost(Double(text) ?? 0); return }
         guard let (qi, rk) = target(r) else { return }
         if rk == "chat", kind == .done || kind == .split || kind == .error, drainFirst(r, kind, text) { return }
         if kind == .error { waitingOn[qi] = nil }
