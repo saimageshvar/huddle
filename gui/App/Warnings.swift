@@ -39,7 +39,7 @@ extension CallModel {
     func answerSignature(_ qi: Int) -> String { answerText(qi) + "\u{1}" + q[qi].note + "\u{1}" + q[qi].other }
 
     func scheduleChecks() {
-        guard live, Labs.on(.pushback) else { return }
+        guard live, Labs.on(.pushback) || Labs.on(.crossQuestion) else { return }
         for k in q.indices where answered(k) || !q[k].note.isEmpty {
             let sig = answerSignature(k)
             if checkedSig[k] == sig { continue }

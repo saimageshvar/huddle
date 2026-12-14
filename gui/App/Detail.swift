@@ -112,6 +112,7 @@ struct DetailView: View {
                 TabButton(ns: tabNS, selected: call.tab == i, label: call.header(i),
                           icon: call.answered(i) ? "checkmark.circle.fill" : "circle",
                           iconColor: call.answered(i) ? T.done : nil,
+                          warn: call.warnings.contains { $0.w.q == i },
                           badge: !call.q[i].note.isEmpty, chat: !call.threads[i].isEmpty) { animate { call.tab = i } }
                     .accessibilityLabel("\(call.header(i)), \(call.answered(i) ? "answered" : "unanswered")")
             }
@@ -205,6 +206,7 @@ struct TabButton: View {
     let label: String
     let icon: String?
     var iconColor: Color? = nil
+    var warn = false
     let badge: Bool
     let chat: Bool
     let action: () -> Void
@@ -214,6 +216,7 @@ struct TabButton: View {
             HStack(spacing: 7) {
                 if let icon = icon { Image(systemName: icon).font(.system(size: 13)).foregroundColor(iconColor ?? (selected ? T.ink : T.muted)).contentTransition(.symbolEffect(.replace)) }
                 Text(label).fontWeight(selected ? .semibold : .regular).foregroundColor(selected ? T.ink : T.ink.opacity(0.8))
+                if warn { Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 12)).foregroundColor(T.note).transition(.scale.combined(with: .opacity)) }
                 if badge { Image(systemName: "pencil.circle.fill").font(.system(size: 13)).foregroundColor(T.note) }
                 if chat { Image(systemName: "bubble.left.fill").font(.system(size: 13)).foregroundColor(T.accent) }
             }
