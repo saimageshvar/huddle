@@ -23,6 +23,7 @@ struct ChatPane: View {
         VStack(spacing: 0) {
             header
             Divider()
+            StoryHeader(call: call)
             messages
             Divider()
             composer

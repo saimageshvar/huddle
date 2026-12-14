@@ -73,14 +73,9 @@ struct BriefCard: View {
     @ViewBuilder var content: some View {
         if let b = call.brief, labs.enabled.contains(.arrivalBrief) || labs.enabled.contains(.storySoFar) {
             let pts = labs.enabled.contains(.arrivalBrief) ? b.points.filter { $0.q < 0 || $0.q == i } : []
-            let story = labs.enabled.contains(.storySoFar) ? b.story : nil
-            if b.loading || !pts.isEmpty || story != nil || b.error != nil {
+            if labs.enabled.contains(.arrivalBrief) && (b.loading || !pts.isEmpty || b.error != nil) {
                 VStack(alignment: .leading, spacing: 8) {
-                    if let st = story {
-                        Label("Story so far", systemImage: "book").font(.caption.weight(.semibold)).foregroundColor(T.muted)
-                        Text(st).font(.callout).fixedSize(horizontal: false, vertical: true)
-                    }
-                    if labs.enabled.contains(.arrivalBrief) && (b.loading || !pts.isEmpty) {
+                    if b.loading || !pts.isEmpty {
                         Label("You should know", systemImage: "lightbulb.fill").font(.caption.weight(.semibold)).foregroundColor(T.note)
                         if b.loading {
                             HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Reading the conversation…").foregroundColor(T.muted) }
@@ -95,6 +90,34 @@ struct BriefCard: View {
                 .background(RoundedRectangle(cornerRadius: 12).fill(T.note.opacity(0.08)))
                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(T.note.opacity(0.35)))
             }
+        }
+    }
+}
+
+/// Story so far: pinned above the chat, so it stays in view while the conversation scrolls.
+struct StoryHeader: View {
+    @ObservedObject var call: CallModel
+    @ObservedObject var labs = Labs.shared
+    @StateObject private var open = Flag(true)
+    var body: some View {
+        if labs.enabled.contains(.storySoFar), let b = call.brief, b.loading || b.story != nil {
+            VStack(alignment: .leading, spacing: 6) {
+                Button { withAnimation(Motion.quick) { open.on.toggle() } } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "book")
+                        Text("Story so far").fontWeight(.semibold)
+                        if b.loading { ProgressView().controlSize(.mini) }
+                        Spacer()
+                        Image(systemName: open.on ? "chevron.up" : "chevron.down")
+                    }.font(.caption).foregroundColor(T.muted).contentShape(Rectangle())
+                }.buttonStyle(.plain).pointer()
+                if open.on, let st = b.story {
+                    Text(st).font(.callout).fixedSize(horizontal: false, vertical: true).transition(.opacity)
+                }
+            }
+            .padding(.horizontal, 16).padding(.vertical, 8)
+            .background(T.page)
+            .onAppear { call.startBrief() }
         }
     }
 }
