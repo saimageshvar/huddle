@@ -56,7 +56,7 @@ struct ReplyChipsView: View {
                     HStack(spacing: 4) { Image(systemName: c.say == nil ? "wand.and.stars" : "text.bubble"); Text(c.label).lineLimit(1) }
                         .font(.caption.weight(.semibold)).padding(.horizontal, 9).padding(.vertical, 4)
                         .foregroundColor(T.accent).background(Capsule().fill(T.accent.opacity(0.08)))
-                        .overlay(Capsule().stroke(T.accent.opacity(0.5)))
+                        .overlay(Capsule().stroke(T.accent.opacity(0.5))).hoverTint(12)
                 }.buttonStyle(.plain).pointer()
             }
         }

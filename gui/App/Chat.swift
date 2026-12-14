@@ -53,7 +53,7 @@ struct ChatPane: View {
             if labs.enabled.contains(.compare) && call.live && call.request.questions[i].options.count > 1 {
                 Button { call.compareOptions(i) } label: {
                     HStack(spacing: 5) { Image(systemName: "tablecells"); Text("Compare") }
-                        .padding(.horizontal, 9).padding(.vertical, 6).overlay(RoundedRectangle(cornerRadius: 8).stroke(T.border))
+                        .padding(.horizontal, 9).padding(.vertical, 6).overlay(RoundedRectangle(cornerRadius: 8).stroke(T.border)).hoverTint()
                 }.buttonStyle(.plain).pointer().disabled(busy).help("Ask for a side-by-side table of the options")
             }
             if zoomed { pickers }
@@ -61,7 +61,7 @@ struct ChatPane: View {
                 HStack(spacing: 5) {
                     Image(systemName: zoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
                     if zoomed { Text("Exit zoom") }
-                }.padding(.horizontal, 9).padding(.vertical, 6).overlay(RoundedRectangle(cornerRadius: 8).stroke(T.border))
+                }.padding(.horizontal, 9).padding(.vertical, 6).overlay(RoundedRectangle(cornerRadius: 8).stroke(T.border)).hoverTint()
             }.buttonStyle(.plain).pointer().help(zoomed ? "Exit zoom" : "Zoom the chat")
         }
     }
@@ -126,7 +126,7 @@ struct ChatPane: View {
             advisorCard
             ForEach(["Explain the question in simpler terms", "What would you pick, and why?"], id: \.self) { s in
                 Button { call.sendChat(i, s) } label: {
-                    Text(s).padding(.horizontal, 12).padding(.vertical, 6).overlay(Capsule().stroke(T.border))
+                    Text(s).padding(.horizontal, 12).padding(.vertical, 6).overlay(Capsule().stroke(T.border)).contentShape(Capsule()).hoverTint(14)
                 }.buttonStyle(.plain).pointer()
             }
         }
@@ -359,7 +359,7 @@ struct MsgView: View {
         Button(action: action) {
             HStack(spacing: 4) { Image(systemName: icon); Text(title) }
                 .font(.caption).padding(.horizontal, 8).padding(.vertical, 3)
-                .overlay(RoundedRectangle(cornerRadius: 6).stroke(T.border))
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(T.border)).hoverTint(6)
         }.buttonStyle(.plain).pointer()
     }
 }
