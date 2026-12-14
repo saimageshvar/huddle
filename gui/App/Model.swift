@@ -83,6 +83,11 @@ final class CallModel: ObservableObject, Identifiable {
     private var streamBuf: [Int: String] = [:]
     private var streamFlushQueued = false
     var lastChatQ = 0
+    var oneShots: [String: OneShot] = [:]
+    var checkedSig: [Int: String] = [:]
+    @Published var warnings: [SourcedWarning] = []
+    @Published var cost: Double = 0
+    private var bag = Set<AnyCancellable>()
     private var labsSent = ""
     var respondHandler: ((Response) -> Void)?
     private var draftCounter = 0
@@ -94,6 +99,7 @@ final class CallModel: ObservableObject, Identifiable {
         lastAlert = arrival
         q = Array(repeating: QState(), count: request.questions.count)
         threads = Array(repeating: [], count: request.questions.count)
+        $q.debounce(for: .seconds(3), scheduler: RunLoop.main).sink { [weak self] _ in self?.scheduleChecks() }.store(in: &bag)
     }
 
     // MARK: pasted images
@@ -414,7 +420,10 @@ final class CallModel: ObservableObject, Identifiable {
         runQueuedDrafts()
     }
 
-    func stopAgent() { agent?.stop(); agent = nil }
+    func stopAgent() {
+        agent?.stop(); agent = nil
+        oneShots.values.forEach { $0.cancel() }; oneShots = [:]
+    }
 
     /// Stops the answer being written; the next message restarts the agent on the same conversation.
     func stopChat() {

@@ -280,6 +280,7 @@ struct QuestionView: View {
                         OptionCard(call: call, i: i, oi: oi, compact: compact, maxPreview: geo.size.height * 0.4)
                     }
                     OtherCard(call: call, i: i)
+                    WarningList(call: call, i: i)
                     NoteBox(call: call, i: i)
                 }.padding(20).frame(maxWidth: 720).frame(maxWidth: .infinity)
             }

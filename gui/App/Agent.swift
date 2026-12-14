@@ -37,7 +37,8 @@ let claudePath: String? = {
     return FileManager.default.isExecutableFile(atPath: line) ? line : nil
 }()
 
-func agentPrompt(_ req: Request) -> String {
+/// The questions with their options and previews, as the assistant reads them.
+func questionsBlock(_ req: Request) -> String {
     var qs = ""
     for (i, q) in req.questions.enumerated() {
         let h = (q.header ?? "").isEmpty ? "Question \(i + 1)" : q.header!
@@ -50,6 +51,11 @@ func agentPrompt(_ req: Request) -> String {
             }
         }
     }
+    return qs
+}
+
+func agentPrompt(_ req: Request) -> String {
+    let qs = questionsBlock(req)
     let core = promptResource("side").replacingOccurrences(of: "{{CWD}}", with: req.cwd).replacingOccurrences(of: "{{TRANSCRIPT}}", with: req.transcriptPath)
     let tools = hookBinary == nil ? "" : "\n\n" + promptResource("gui-tools").trimmingCharacters(in: .whitespacesAndNewlines)
     return core.trimmingCharacters(in: .whitespacesAndNewlines) + "\n\n" + promptResource("questions").replacingOccurrences(of: "{{QUESTIONS}}", with: qs) + tools
