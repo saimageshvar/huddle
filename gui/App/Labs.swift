@@ -1,0 +1,98 @@
+import SwiftUI
+
+/// Experimental side-pane features, each behind its own switch in Settings › Labs. All start off.
+enum Lab: String, CaseIterable, Identifiable {
+    case intentChat, pushback, arrivalBrief, chips, followThrough, noteCheck, ghostNote, crossQuestion, confidence, checkClaim
+    case prefMemory, compare, storySoFar, precedent, autoModel, optionBut, evidenceLinks, termLookup, slashPalette, bulkAnswers
+
+    var id: String { rawValue }
+    var key: String { "lab." + rawValue }
+
+    var title: String {
+        switch self {
+        case .intentChat: return "Act on intent"
+        case .pushback: return "Push back on my answer"
+        case .arrivalBrief: return "You should know"
+        case .chips: return "Suggested actions"
+        case .followThrough: return "Follow-through watch"
+        case .noteCheck: return "Note check before sending"
+        case .ghostNote: return "Live suggested note"
+        case .crossQuestion: return "Cross-question checks"
+        case .confidence: return "Confidence and dissent"
+        case .checkClaim: return "Verify a claim"
+        case .prefMemory: return "Remember my rules"
+        case .compare: return "Compare options"
+        case .storySoFar: return "Story so far"
+        case .precedent: return "Precedent"
+        case .autoModel: return "Auto model and cost"
+        case .optionBut: return "Option, but…"
+        case .evidenceLinks: return "Evidence links"
+        case .termLookup: return "Explain terms"
+        case .slashPalette: return "Slash commands"
+        case .bulkAnswers: return "Bulk answers"
+        }
+    }
+
+    var blurb: String {
+        switch self {
+        case .intentChat: return "Say \"a, and tell it to keep the old API\" and the assistant picks and writes the note in one go, with one Undo for the turn."
+        case .pushback: return "When you pick or write a note, a quick check warns you if it contradicts the discussion or the code, with a one-click fix."
+        case .arrivalBrief: return "When a question opens, a short card lists what the agent glossed over and the hidden costs of each option."
+        case .chips: return "Each reply ends with buttons for the likely next steps, like picking an option or adding a caveat to the note."
+        case .followThrough: return "After you answer, Huddle watches the agent's next turns and flags it in the inbox if it goes against your answer."
+        case .noteCheck: return "Opening Review checks your notes for vagueness or contradictions, with a rewrite you can apply."
+        case .ghostNote: return "After each reply, a suggested note appears greyed out in the note box. Accept it with one click."
+        case .crossQuestion: return "Warns when one answer conflicts with another question, or when you already answered it in a chat."
+        case .confidence: return "Recommendations show the assistant's own confidence and the strongest case against them."
+        case .checkClaim: return "A Verify button on options and replies sends the assistant to check the claim in the code, transcript or git."
+        case .prefMemory: return "Keeps your standing rules (like \"classic is the reference\") and applies them to every question. New rules need your OK."
+        case .compare: return "A Compare button asks for a side-by-side table of the options."
+        case .storySoFar: return "A three-line header on what the agent was doing and what led to this question."
+        case .precedent: return "Shows how you answered similar questions before. Runs locally, no model call."
+        case .autoModel: return "Picks Haiku, Sonnet or Opus per question by how hard it looks, and shows what each chat cost."
+        case .optionBut: return "A \"…but\" button on each option starts a Something else answer from it."
+        case .evidenceLinks: return "File paths and file:line references in replies open in your editor."
+        case .termLookup: return "Ticket ids and code terms in the question are underlined; click one for a short explanation."
+        case .slashPalette: return "Type / in the chat to see what the assistant can do: pick, note, compare, verify and more."
+        case .bulkAnswers: return "\"Take the recommended answer everywhere except Q2\" in one message, with one Undo."
+        }
+    }
+
+    var usesTokens: Bool {
+        switch self {
+        case .pushback, .arrivalBrief, .followThrough, .noteCheck, .ghostNote, .storySoFar, .termLookup: return true
+        default: return false
+        }
+    }
+
+    /// Text added to the assistant's instructions while the flag is on; sent with the next chat message, because a resumed session keeps its original system prompt.
+    var promptSection: String? {
+        switch self {
+        default: return nil
+        }
+    }
+}
+
+final class Labs: ObservableObject {
+    static let shared = Labs()
+    @Published private(set) var enabled: Set<Lab>
+
+    private init() { enabled = Set(Lab.allCases.filter { UserDefaults.standard.bool(forKey: $0.key) }) }
+
+    static func on(_ l: Lab) -> Bool { shared.enabled.contains(l) }
+
+    func set(_ l: Lab, _ on: Bool) {
+        UserDefaults.standard.set(on, forKey: l.key)
+        if on { enabled.insert(l) } else { enabled.remove(l) }
+    }
+
+    func allOff() { for l in enabled { set(l, false) } }
+
+    func binding(_ l: Lab) -> Binding<Bool> { Binding(get: { self.enabled.contains(l) }, set: { self.set(l, $0) }) }
+
+    /// The instructions of every flag that is on, as one block for the next chat message; empty when none adds any.
+    var promptBlock: String {
+        let parts = Lab.allCases.filter { enabled.contains($0) }.compactMap { $0.promptSection }
+        return parts.isEmpty ? "" : "<huddle_labs>\nThese replace any earlier huddle_labs block.\n" + parts.joined(separator: "\n") + "\n</huddle_labs>"
+    }
+}

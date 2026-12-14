@@ -83,6 +83,7 @@ final class CallModel: ObservableObject, Identifiable {
     private var streamBuf: [Int: String] = [:]
     private var streamFlushQueued = false
     var lastChatQ = 0
+    private var labsSent = ""
     var respondHandler: ((Response) -> Void)?
     private var draftCounter = 0
     private var debugLog: ((String) -> Void)?
@@ -182,7 +183,13 @@ final class CallModel: ObservableObject, Identifiable {
         threads[qi].append(ChatMsg(mine: false, text: "", live: true))
         q[qi].input = ""
         attachments["q\(qi).chat"] = nil
-        if let id = ask(qi, "chat", "[Q\(qi + 1): \(header(qi))] \(body)\n\n" + turnBlock(), images: paths) {
+        let labs = Labs.shared.promptBlock
+        var labsPart = ""
+        if labs != labsSent {
+            labsPart = "\n\n" + (labs.isEmpty ? "<huddle_labs>No lab features are on now.</huddle_labs>" : labs)
+            labsSent = labs
+        }
+        if let id = ask(qi, "chat", "[Q\(qi + 1): \(header(qi))] \(body)\n\n" + turnBlock() + labsPart, images: paths) {
             threads[qi][threads[qi].count - 1].req = id
         } else {
             fail(qi, "chat", "Could not start the assistant. Is the claude command installed?")

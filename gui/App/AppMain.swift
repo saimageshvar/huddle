@@ -18,6 +18,7 @@ func focusField(_ key: String) {
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
     let store = Store()
     var window: NSWindow!
+    var settingsWindow: NSWindow?
     var server: SocketServer!
     var status: NSStatusItem!
     var bag = Set<AnyCancellable>()
@@ -188,7 +189,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.updateBlink() }
         }
-        store.onEmpty = { [weak self] in self?.window.orderOut(nil); NSApp.setActivationPolicy(.accessory) }
+        store.onEmpty = { [weak self] in self?.window.orderOut(nil); self?.updatePolicy() }
         store.$selected.dropFirst().sink { [weak self] _ in self?.lastSwitch = Date() }.store(in: &bag)
         LayoutState.shared.$zoomed.sink { [weak self] z in self?.window.title = z ? "Huddle · chat zoomed" : "Huddle" }.store(in: &bag)
         refreshStatus()
@@ -201,6 +202,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     /// An accessory app has no main menu, and without an Edit menu macOS never delivers ⌘C, ⌘V or ⌘Z to text fields.
     func installEditMenu() {
         let main = NSMenu()
+        let appItem = NSMenuItem()
+        main.addItem(appItem)
+        let app = NSMenu(title: "Huddle")
+        let settings = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        settings.target = self
+        app.addItem(settings)
+        app.addItem(.separator())
+        app.addItem(NSMenuItem(title: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"))
+        app.addItem(NSMenuItem(title: "Quit Huddle", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        appItem.submenu = app
         let editItem = NSMenuItem()
         main.addItem(editItem)
         let edit = NSMenu(title: "Edit")
@@ -235,7 +246,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         return true
     }
 
-    func windowShouldClose(_ sender: NSWindow) -> Bool { sender.orderOut(nil); NSApp.setActivationPolicy(.accessory); return false }
+    func windowShouldClose(_ sender: NSWindow) -> Bool { sender.orderOut(nil); updatePolicy(); return false }
+
+    /// A Dock icon and menu bar only while some window is showing, so Settings keeps focus when the inbox empties.
+    func updatePolicy() {
+        let visible = window.isVisible || settingsWindow?.isVisible == true
+        NSApp.setActivationPolicy(visible ? .regular : .accessory)
+    }
+
+    @objc func openSettings() {
+        SettingsState.shared.model = Prefs.model
+        SettingsState.shared.effort = Prefs.effort
+        if settingsWindow == nil {
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 860, height: 640), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+            w.title = "Huddle Settings"
+            w.backgroundColor = T.pageNS
+            w.isReleasedWhenClosed = false
+            w.delegate = self
+            w.contentView = FirstMouseHostingView(rootView: SettingsView())
+            w.center()
+            settingsWindow = w
+        }
+        NSApp.setActivationPolicy(.regular)
+        settingsWindow?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
 
     func applicationWillTerminate(_ n: Notification) { store.quitAll(); unlink(socketPath) }
 
@@ -308,6 +343,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         let open = NSMenuItem(title: "Open Huddle", action: #selector(openWindow), keyEquivalent: "")
         open.target = self
         menu.addItem(open)
+        let settings = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        settings.target = self
+        menu.addItem(settings)
         let quit = NSMenuItem(title: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quit.attributedTitle = rowTitle("Quit", "")
         menu.addItem(quit)
