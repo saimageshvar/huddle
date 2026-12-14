@@ -287,6 +287,7 @@ struct MsgView: View {
                             }
                             if call.live, let p = pick { pickButton(p) }
                         }
+                        if labs.enabled.contains(.confidence), let b = splitReply(msg.text).block { ConfidenceView(call: call, i: i, block: b) }
                         if call.live, labs.enabled.contains(.chips), call.threads[i].last(where: { !$0.mine && $0.action == nil })?.id == msg.id {
                             let chips = replyChips(splitReply(msg.text).block)
                             if !chips.isEmpty { ReplyChipsView(call: call, i: i, chips: chips) }

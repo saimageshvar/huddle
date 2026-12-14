@@ -86,3 +86,26 @@ struct FlowRow: Layout {
         }
     }
 }
+
+/// The assistant's own estimate of a recommendation and the best argument against it.
+struct ConfidenceView: View {
+    @ObservedObject var call: CallModel
+    let i: Int
+    let block: [String: Any]
+    var body: some View {
+        let level = (block["confidence"] as? String ?? "").lowercased()
+        let dissent = block["dissent"] as? String ?? ""
+        if ["high", "medium", "low"].contains(level) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Image(systemName: level == "high" ? "gauge.with.dots.needle.67percent" : level == "medium" ? "gauge.with.dots.needle.50percent" : "gauge.with.dots.needle.0percent")
+                    Text("Assistant's confidence: \(level)").fontWeight(.semibold)
+                    if level == "low" && call.live { LinkButton(title: "Ask the advisor") { call.askAdvisor(i) } }
+                }.font(.caption).foregroundColor(level == "low" ? T.note : T.muted)
+                if !dissent.isEmpty {
+                    Text("Strongest case against: " + dissent).font(.caption).foregroundColor(T.muted).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+}

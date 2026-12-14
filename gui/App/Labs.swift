@@ -76,6 +76,8 @@ enum Lab: String, CaseIterable, Identifiable {
             return "- Suggested note: whenever the discussion produced anything worth passing to the main agent (a decision, a caveat, a constraint), end the reply with the `Note:` section (before PICK and any huddle block), written in the user's voice and covering everything worth passing on so far, not just this reply. The app offers it to the user as a suggested note."
         case .crossQuestion:
             return "- Cross-question checks: before you answer about one question, glance at the others in huddle_state. Say so briefly when an answer here conflicts with another question's answer, or when something the user said already answers another question (offer to fill it in)."
+        case .confidence:
+            return "- Confidence: whenever a reply recommends an option or a course of action, end it (after any PICK line, as the very last thing) with a fenced block that starts with ```huddle and holds JSON with \"confidence\": \"high\", \"medium\" or \"low\" (your honest estimate) and \"dissent\": the strongest argument against your recommendation in one sentence. Use one block for everything: add \"chips\" to the same JSON when suggested actions are on."
         default: return nil
         }
     }
