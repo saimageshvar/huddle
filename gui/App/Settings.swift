@@ -9,8 +9,6 @@ enum SettingsSection: String, CaseIterable, Identifiable {
 final class SettingsState: ObservableObject {
     static let shared = SettingsState()
     @Published var section = SettingsSection.general
-    @Published var model = Prefs.model { didSet { Prefs.model = model } }
-    @Published var effort = Prefs.effort { didSet { Prefs.effort = effort } }
     @Published var labQuery = ""
     @Published var editorURL = EvidenceLinks.template { didSet { EvidenceLinks.template = editorURL } }
 }
@@ -50,18 +48,19 @@ struct SettingsView: View {
 
 struct GeneralSettings: View {
     @ObservedObject var state = SettingsState.shared
+    @ObservedObject var prefs = PrefsObject.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             Text("General").font(.title2.weight(.semibold))
             VStack(alignment: .leading, spacing: 6) {
                 Text("Assistant model").fontWeight(.semibold)
-                Picker("", selection: $state.model) { ForEach(Prefs.models, id: \.id) { m in Text("\(m.name) · \(m.note)").tag(m.id) } }
+                Picker("", selection: $prefs.model) { ForEach(Prefs.models, id: \.id) { m in Text("\(m.name) · \(m.note)").tag(m.id) } }
                     .labelsHidden().frame(maxWidth: 360)
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text("Effort").fontWeight(.semibold)
-                Picker("", selection: $state.effort) { ForEach(Prefs.efforts, id: \.self) { Text($0.capitalized).tag($0) } }
+                Picker("", selection: $prefs.effort) { ForEach(Prefs.efforts, id: \.self) { Text($0.capitalized).tag($0) } }
                     .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 360)
             }
             Text("The chat's own picker changes the same setting.").font(.callout).foregroundColor(T.muted)

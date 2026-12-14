@@ -255,8 +255,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     @objc func openSettings() {
-        SettingsState.shared.model = Prefs.model
-        SettingsState.shared.effort = Prefs.effort
         if settingsWindow == nil {
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 860, height: 640), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
             w.title = "Huddle Settings"
