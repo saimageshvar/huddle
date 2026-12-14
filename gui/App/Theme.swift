@@ -11,6 +11,8 @@ enum T {
     static let page = Color(nsColor: pageNS)
     static let border = accent.opacity(0.25)
     static let faint = accent.opacity(0.07)
+    static let done = Color(nsColor: dynamicColor(light: NSColor(srgbRed: 0.10, green: 0.62, blue: 0.30, alpha: 1), dark: NSColor(srgbRed: 0.30, green: 0.80, blue: 0.48, alpha: 1)))
+    static let note = Color(nsColor: dynamicColor(light: NSColor(srgbRed: 0.90, green: 0.50, blue: 0.05, alpha: 1), dark: NSColor(srgbRed: 1, green: 0.66, blue: 0.25, alpha: 1)))
     static let muted = Color.secondary
     static let ink = accent
     static let inkText = Color.white
