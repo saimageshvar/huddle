@@ -19,7 +19,7 @@ struct RootView: View {
                     }.foregroundColor(T.muted).frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            if let c = store.current { SendBackLayer(store: store, call: c) }
+            if let c = store.current { SendBackLayer(store: store, call: c); Slot(.window(store, c)).id(c.id) }
             Slot(.overlay(store))
         }.background(T.page)
     }

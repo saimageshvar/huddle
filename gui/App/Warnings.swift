@@ -48,6 +48,33 @@ func plainText(_ s: String) -> String {
     String(s.replacingOccurrences(of: "\\n", with: " ").lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }.map(Character.init))
 }
 
+/// Whether a file holds these words, comparing only ASCII letters and digits. One pass over the mapped file, so a transcript of any size stays off the heap.
+func fileSays(_ path: String, _ quote: String) -> Bool {
+    func keep(_ b: UInt8) -> UInt8? { b >= 97 && b <= 122 || b >= 48 && b <= 57 ? b : b >= 65 && b <= 90 ? b + 32 : nil }
+    let want = quote.utf8.compactMap(keep)
+    guard want.count >= 6, let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe) else { return false }
+    var back = [Int](repeating: 0, count: want.count)
+    var k = 0
+    for i in 1..<want.count {
+        while k > 0, want[i] != want[k] { k = back[k - 1] }
+        if want[i] == want[k] { k += 1 }
+        back[i] = k
+    }
+    return data.withUnsafeBytes { (buf: UnsafeRawBufferPointer) -> Bool in
+        var at = 0, i = 0
+        while i < buf.count {
+            let b = buf[i]
+            i += 1
+            if b == 92 { i += 1; continue }
+            guard let c = keep(b) else { continue }
+            while at > 0, c != want[at] { at = back[at - 1] }
+            if c == want[at] { at += 1 }
+            if at == want.count { return true }
+        }
+        return false
+    }
+}
+
 /// Pushback: a quiet background check of an answer or note against the chat, the transcript and the code.
 extension CallModel {
     func answerSignature(_ qi: Int) -> String { answerText(qi) + "\u{1}" + q[qi].note.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -62,7 +89,7 @@ extension CallModel {
         warnings.filter { w in
             (w.source == "notecheck" ? Labs.on(.noteCheck) : Labs.on(.pushback) || Labs.on(.crossQuestion))
                 && w.basis.allSatisfy { answerSignature($0.key) == $0.value }
-                && waved[w.w.q] != answerSignature(w.w.q)
+                && !(waved[w.w.q] ?? []).contains { $0.answer == answerSignature(w.w.q) && sameWarning($0.w, w.w) }
         }
     }
 
@@ -118,7 +145,11 @@ extension CallModel {
             guard out.data != nil else { self.checkedSig[qi] = nil; return }
             self.keepProven(parseWarnings(out.data, count: self.q.count)) { found in
                 guard self.checkedSig[qi] == sig else { return }
-                withAnimation(Motion.quick) { self.warnings = self.warnings.filter { $0.source != "check\(qi)" } + self.sourced(found, "check\(qi)", qi, at) }
+                withAnimation(Motion.quick) { 
+                    // A newer look at this question replaces what older checks of the others said about it.
+                    self.warnings = self.warnings.filter { $0.source == "notecheck" || $0.source != "check\(qi)" && $0.w.q != qi && !$0.w.also.contains(qi) }
+                        + self.sourced(found, "check\(qi)", qi, at)
+                }
             }
         }
     }
@@ -130,14 +161,12 @@ extension CallModel {
             + q.indices.map { answerText($0) + " " + q[$0].note }.joined(separator: " ") + questionsBlock(request))
         let path = request.transcriptPath
         DispatchQueue.global(qos: .utility).async {
-            var file: String?
             let ok = found.filter { w in
                 let quote = plainText(w.quote)
                 guard quote.count >= 6 else { return false }
                 if w.place == "code" { return true }
                 if here.contains(quote) { return true }
-                if file == nil { file = plainText(String(decoding: (try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe))?.suffix(20_000_000) ?? Data(), as: UTF8.self)) }
-                return file!.contains(quote)
+                return fileSays(path, w.quote)
             }
             DispatchQueue.main.async { done(ok) }
         }
@@ -156,10 +185,18 @@ extension CallModel {
         withAnimation(Motion.quick) { warnings.removeAll { $0.w.id == id } }
     }
 
-    /// Closing a warning means "I know": nothing more is said about this question until its answer changes.
+    /// Closing a warning means "I know": the same point is not made again until that answer changes.
     func dismissWarning(_ id: UUID) {
         guard let w = warnings.first(where: { $0.w.id == id })?.w else { return }
-        withAnimation(Motion.quick) { waved[w.q] = answerSignature(w.q); warnings.removeAll { $0.w.id == id } }
+        withAnimation(Motion.quick) { waved[w.q, default: []].append((answerSignature(w.q), w)); warnings.removeAll { $0.w.id == id } }
+    }
+
+    /// The same point in other words: the quotes overlap, or most of the wording does.
+    private func sameWarning(_ a: AnswerWarning, _ b: AnswerWarning) -> Bool {
+        let qa = plainText(a.quote), qb = plainText(b.quote)
+        if !qa.isEmpty, !qb.isEmpty, qa.contains(qb) || qb.contains(qa) { return true }
+        let wa = Precedents.words(a.text), wb = Precedents.words(b.text)
+        return Double(wa.intersection(wb).count) / Double(max(1, wa.union(wb).count)) >= 0.5
     }
 
     func addCost(_ c: Double) { if c > 0 { cost += c } }

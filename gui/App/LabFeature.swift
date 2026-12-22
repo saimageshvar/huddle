@@ -36,6 +36,8 @@ protocol LabFeature {
     func chatContext(_ call: CallModel, _ i: Int) -> String
     func key(_ app: AppDelegate, _ e: NSEvent) -> Bool
     func tick(_ store: Store)
+    /// The app is about to close; the hooks are still listening.
+    func quitting(_ store: Store)
     /// True leaves the window where it is when a question arrives or nags.
     func holdsRaise(_ app: AppDelegate) -> Bool
     /// True keeps a waiting question out of the count, the nag and the blinking icon.
@@ -62,6 +64,7 @@ extension LabFeature {
     func chatContext(_ call: CallModel, _ i: Int) -> String { "" }
     func key(_ app: AppDelegate, _ e: NSEvent) -> Bool { false }
     func tick(_ store: Store) {}
+    func quitting(_ store: Store) {}
     func holdsRaise(_ app: AppDelegate) -> Bool { false }
     func silences(_ call: CallModel) -> Bool { false }
     func order(_ calls: [CallModel]) -> [CallModel] { calls }
@@ -102,8 +105,9 @@ extension CallModel {
                   done: @escaping ([String: Any]?, String?) -> Void) {
         oneShots[key]?.cancel()
         let dir = (request.transcriptPath as NSString).deletingLastPathComponent
-        let shot = OneShot.run(prompt, schema: schema, cwd: request.cwd, readDirs: reads ? [request.cwd, dir] : nil, model: model) { [weak self] out in
-            guard let self, self.live else { return }
+        var shot: OneShot?
+        shot = OneShot.run(prompt, schema: schema, cwd: request.cwd, readDirs: reads ? [request.cwd, dir] : nil, model: model) { [weak self] out in
+            guard let self, self.live, self.oneShots[key] === shot else { return }
             self.oneShots[key] = nil
             self.addCost(out.cost)
             withAnimation(Motion.quick) { done(out.data, out.data == nil ? out.error ?? "No answer came back." : nil) }
@@ -130,8 +134,10 @@ extension Response {
 }
 
 extension Store {
-    /// Sends a response a lab was holding; other labs may still hold it.
+    /// Sends a response a lab was holding; other labs may still hold it. An answer changed while it was held starts over.
     func release(_ f: any LabFeature, _ c: CallModel, _ r: Response) {
+        let now = c.answerResponse()
+        if r.kind == "answer", now.fingerprint != r.fingerprint { respond(c, now); return }
         c.cleared[f.id] = r.fingerprint
         respond(c, r)
     }

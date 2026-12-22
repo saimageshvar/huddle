@@ -68,7 +68,7 @@ except Second self, which makes one Haiku call per question set once it has seen
   (`App/LabFeature.swift` lists the places and moments a lab can hook into).
 
 Labs that remember keep their files in `~/.huddle`: `decisions.jsonl` (Decision log, Second self,
-Learn my rules), `drafts/` (Draft recovery, one week) and `guesses.json` (Second self).
+Learn my rules; the last two put recent entries from every repo into a prompt), `drafts/` (Draft recovery, one week) and `guesses.json` (Second self).
 
 ## Tests
 

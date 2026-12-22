@@ -20,7 +20,6 @@ struct DetailView: View {
                     }.padding(20).background(RoundedRectangle(cornerRadius: 12).fill(T.page))
                 }
             }
-            Slot(.window(store, call))
             if let f = call.flash {
                 VStack { Spacer(); Text(f).padding(.horizontal, 14).padding(.vertical, 8)
                     .foregroundColor(T.inkText).background(RoundedRectangle(cornerRadius: 8).fill(T.ink)).padding(.bottom, 70) }

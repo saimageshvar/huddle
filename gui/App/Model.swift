@@ -89,8 +89,8 @@ final class CallModel: ObservableObject, Identifiable {
     /// Labs that have let a response go, by the response they saw.
     var cleared: [String: String] = [:]
     @Published var warnings: [SourcedWarning] = []
-    /// Questions whose warnings the user closed, with the answer they closed them on.
-    @Published var waved: [Int: String] = [:]
+    /// Warnings the user closed, by question, with the answer they closed them on.
+    @Published var waved: [Int: [(answer: String, w: AnswerWarning)]] = [:]
     @Published var cost: Double = 0
     @Published var brief: CallBrief?
     var briefSent = false
@@ -612,6 +612,7 @@ final class Store: ObservableObject {
     }
 
     func quitAll() {
+        Labs.shared.active.forEach { $0.quitting(self) }
         for c in calls { c.stopAgent(); if c.live { shutdown(c.fd, SHUT_RDWR) } }
     }
 

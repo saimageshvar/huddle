@@ -8,6 +8,10 @@ func testWarnings() {
     let (c, _) = openCall(store)
     c.threads[0] = [ChatMsg(mine: true, text: "Sessions must survive a restart, no matter what."), ChatMsg(mine: false, text: "Then Redis fits best.")]
     if live { liveWarnings(store); return }
+    let t = huddleHome + "/long.jsonl"
+    try? (String(repeating: "{\"x\":\"filler words\"}\n", count: 200_000) + "{\"text\":\"We agreed:\\nkeep the old API, always.\"}\n").write(toFile: t, atomically: true, encoding: .utf8)
+    expect(fileSays(t, "agreed: “keep the old API”"), "finds a quote across a line break")
+    expect(!fileSays(t, "drop the old API"), "and not one that is not there")
     var reply: [[String: Any]] = []
     var asked = 0
     OneShot.fake = { _ in asked += 1; return ["warnings": reply] }
@@ -33,6 +37,11 @@ func testWarnings() {
     c.dismissWarning(c.visibleWarnings[0].id)
     c.threads[0].append(ChatMsg(mine: true, text: "ok")); run()
     expect(c.visibleWarnings.isEmpty, "a closed warning stays closed while the answer stands")
+    let second = real.merging(["text": "The note asks for encryption, which no option has.", "quote": "Shared across servers"]) { $1 }
+    reply = [real, second]
+    c.threads[0].append(ChatMsg(mine: true, text: "hm")); run()
+    expect(c.visibleWarnings.map(\.w.text) == ["The note asks for encryption, which no option has."], "closing one leaves the others")
+    reply = [real]
     c.q[0].note = "b"; run()
     expect(c.visibleWarnings.count == 1, "and may return for a different answer")
 
@@ -44,6 +53,10 @@ func testWarnings() {
     reply = []
     d.select(1, 2)
     expect(d.visibleWarnings.isEmpty, "changing the other question clears it")
+    d.select(1, 0); d.scheduleChecks(); wait(0.3)
+    d.warnings = d.sourced([AnswerWarning(q: 1, text: "Old point about Q2.")], "check0", 0, d.q.indices.map { d.answerSignature($0) })
+    d.threads[1].append(ChatMsg(mine: true, text: "Settled.")); d.scheduleChecks(); wait(0.3)
+    expect(d.visibleWarnings.isEmpty, "a newer look at a question replaces what another check said about it")
     let n = asked
     d.scheduleChecks(); wait(0.2); let m = asked
     d.scheduleChecks(); wait(0.2)

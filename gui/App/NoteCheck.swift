@@ -5,7 +5,7 @@ extension CallModel {
     func checkNotes() {
         guard live, Labs.on(.noteCheck), q.contains(where: { !$0.note.isEmpty }) else { return }
         let at = q.indices.map { answerSignature($0) }
-        let sig = at.joined(separator: "\u{2}")
+        let sig = (at + threads.map { "\($0.filter { $0.mine }.count)" }).joined(separator: "\u{2}")
         guard sig != noteCheckSig else { return }
         noteCheckSig = sig
         oneShots["notecheck"]?.cancel()
