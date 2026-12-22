@@ -593,7 +593,7 @@ final class Store: ObservableObject {
     func remove(_ c: CallModel) {
         let wasSelected = selected == c.id
         calls.removeAll { $0.id == c.id }
-        if wasSelected { selected = calls.first(where: { $0.live })?.id ?? calls.first?.id }
+        if wasSelected { selected = (ordered.first { $0.live && !$0.silenced } ?? ordered.first { $0.live } ?? ordered.first)?.id }
         onChange?()
         if calls.isEmpty { onEmpty?() }
     }

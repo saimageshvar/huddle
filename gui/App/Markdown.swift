@@ -138,9 +138,20 @@ struct MarkdownView: View {
     let text: String
     var linkRoot: String? = nil
 
-    func linked(_ t: AttributedString) -> AttributedString { linkRoot.map { EvidenceLinks.linked(t, root: $0) } ?? t }
+    static func blocks(_ text: String, _ linkRoot: String?) -> [MDBlock] {
+        let b = MD.parse(text)
+        guard let root = linkRoot else { return b }
+        return b.map { x in
+            switch x {
+            case .paragraph(let i, let t): return .paragraph(i, EvidenceLinks.linked(t, root: root))
+            case .list(let i, let l): return .list(i, MDList(items: l.items.map { ($0.depth, $0.marker, EvidenceLinks.linked($0.text, root: root)) }))
+            default: return x
+            }
+        }
+    }
+
     var body: some View {
-        let blocks = MD.parse(text)
+        let blocks = Labs.shared.active.lazy.compactMap { $0.blocks(text, linkRoot) }.first ?? Self.blocks(text, linkRoot)
         VStack(alignment: .leading, spacing: 10) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { _, b in view(b) }
         }
@@ -150,7 +161,7 @@ struct MarkdownView: View {
 
     @ViewBuilder func view(_ b: MDBlock) -> some View {
         switch b {
-        case .paragraph(_, let t): Text(linked(t)).fixedSize(horizontal: false, vertical: true)
+        case .paragraph(_, let t): Text(t).fixedSize(horizontal: false, vertical: true)
         case .quote(_, let t):
             HStack(spacing: 10) {
                 Rectangle().fill(T.border).frame(width: 3)
@@ -164,7 +175,7 @@ struct MarkdownView: View {
                 ForEach(Array(l.items.enumerated()), id: \.offset) { _, it in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(it.marker).foregroundColor(T.muted).frame(minWidth: 14, alignment: .trailing)
-                        Text(linked(it.text)).fixedSize(horizontal: false, vertical: true)
+                        Text(it.text).fixedSize(horizontal: false, vertical: true)
                     }.padding(.leading, CGFloat(it.depth) * 18)
                 }
             }

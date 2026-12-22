@@ -43,6 +43,8 @@ protocol LabFeature {
     func order(_ calls: [CallModel]) -> [CallModel]
     func hidesRecommended(_ call: CallModel, _ i: Int) -> Bool
     func reword(_ call: CallModel, _ i: Int) -> Question?
+    /// Parsed Markdown with its links, when a lab has it ready.
+    func blocks(_ text: String, _ linkRoot: String?) -> [MDBlock]?
 }
 
 extension LabFeature {
@@ -65,6 +67,7 @@ extension LabFeature {
     func order(_ calls: [CallModel]) -> [CallModel] { calls }
     func hidesRecommended(_ call: CallModel, _ i: Int) -> Bool { false }
     func reword(_ call: CallModel, _ i: Int) -> Question? { nil }
+    func blocks(_ text: String, _ linkRoot: String?) -> [MDBlock]? { nil }
 
     static var on: Bool { Labs.shared.features.contains(String(describing: Self.self)) }
 }
