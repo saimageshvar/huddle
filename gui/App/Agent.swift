@@ -3,9 +3,9 @@ import Darwin
 
 struct Prefs {
     static let models: [(id: String, name: String, note: String)] = [
-        ("opus", "Opus 5.5", "Deepest reasoning. Slowest."),
-        ("sonnet", "Sonnet 5.5", "Balanced. Good default."),
-        ("haiku", "Haiku 5.5", "Fastest. Fine for simple questions."),
+        ("opus", "Opus", "Deepest reasoning. Slowest."),
+        ("sonnet", "Sonnet", "Balanced. Good default."),
+        ("haiku", "Haiku", "Fastest. Fine for simple questions."),
     ]
     static let efforts = ["low", "medium", "high", "max"]
     static var model: String {
