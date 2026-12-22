@@ -4,13 +4,15 @@ import SwiftUI
 enum Terms {
     private static let pattern = try! NSRegularExpression(pattern: #"\b[A-Z][A-Z0-9]{1,9}-\d+\b|`([^`\n]{2,60})`"#)
 
+    private static let common = ["UTF-", "SHA-", "ISO-", "HTTP-", "AES-", "MD-", "RSA-"]
+
     static func find(_ q: Question) -> [String] {
         let s = q.question + "\n" + q.options.map { $0.label + " " + ($0.description ?? "") }.joined(separator: "\n")
         var out: [String] = []
         for m in pattern.matches(in: s, range: NSRange(s.startIndex..., in: s)) {
             let r = Range(m.range(at: 1), in: s) ?? Range(m.range, in: s)!
             let t = String(s[r])
-            if !out.contains(t) { out.append(t) }
+            if !out.contains(t) && !common.contains(where: { t.hasPrefix($0) }) { out.append(t) }
         }
         return Array(out.prefix(8))
     }
@@ -18,7 +20,8 @@ enum Terms {
 
 extension CallModel {
     func explain(_ term: String) {
-        guard termAnswers[term] == nil else { return }
+        guard termAnswers[term] == nil || termFailed.contains(term) else { return }
+        termFailed.remove(term)
         termAnswers[term] = ""
         let prompt = """
         Explain the term "\(term)" as used in the question below, for a busy engineer, in at most three short sentences: what it is (by its title if it is a ticket or finding), and why it matters for this question. Look it up in the main agent's transcript (Grep it, small result limit) and the working directory as needed. If you cannot find it, say so instead of guessing.
@@ -30,9 +33,11 @@ extension CallModel {
             guard let self else { return }
             self.oneShots["term:" + term] = nil
             self.addCost(out.cost)
-            self.termAnswers[term] = (out.data?["explanation"] as? String) ?? out.error ?? "No answer."
+            let found = out.data?["explanation"] as? String
+            if found == nil { self.termFailed.insert(term) }
+            self.termAnswers[term] = found ?? (out.error ?? "No answer.") + " Click the term to try again."
         }
-        if oneShots["term:" + term] == nil { termAnswers[term] = "Could not start the lookup." }
+        if oneShots["term:" + term] == nil { termFailed.insert(term); termAnswers[term] = "Could not start the lookup." }
     }
 }
 

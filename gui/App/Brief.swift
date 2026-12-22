@@ -6,6 +6,9 @@ struct CallBrief {
     var story: String? = nil
     var error: String? = nil
     var skipped = false
+    /// What the read was asked for, so a lab switched on later gets its part.
+    var hadPoints = false
+    var hadStory = false
 }
 
 /// "You should know" (and "Story so far"): one background read of the transcript when the question is first shown.
@@ -25,12 +28,13 @@ extension CallModel {
 
     func startBrief(force: Bool = false) {
         let labPoints = Labs.on(.arrivalBrief), wantStory = Labs.on(.storySoFar)
-        if force { guard brief?.skipped == true, oneShots["brief"] == nil else { return }; brief = nil }
+        if force { guard brief?.skipped == true || brief?.error != nil, oneShots["brief"] == nil else { return }; brief = nil }
+        else if let b = brief, !b.loading, b.error == nil, wantStory && !b.hadStory || labPoints && !b.hadPoints && !b.skipped { brief = nil }
         let skip = labPoints && !force && looksSimple
         let wantPoints = labPoints && !skip
         guard live, brief == nil, labPoints || wantStory else { return }
         guard wantPoints || wantStory else { brief = CallBrief(loading: false, skipped: true); return }
-        brief = CallBrief(skipped: skip)
+        brief = CallBrief(skipped: skip, hadPoints: wantPoints, hadStory: wantStory)
         var props: [String: Any] = [:]
         var required: [String] = []
         var asks: [String] = []
@@ -55,7 +59,7 @@ extension CallModel {
             guard let self, self.live else { return }
             self.oneShots["brief"] = nil
             self.addCost(out.cost)
-            var b = CallBrief(loading: false, skipped: skip)
+            var b = CallBrief(loading: false, skipped: skip, hadPoints: wantPoints, hadStory: wantStory)
             b.error = out.error
             b.points = ((out.data?["points"] as? [[String: Any]]) ?? []).compactMap { p in
                 guard let t = p["text"] as? String, !t.isEmpty else { return nil }
@@ -108,7 +112,7 @@ struct BriefCard: View {
                             HStack(alignment: .top, spacing: 6) { Text("•"); Text(p.text).fixedSize(horizontal: false, vertical: true) }.font(.callout)
                         }
                     }
-                    if let e = b.error { Text(e).font(.caption).foregroundColor(T.muted) }
+                    if let e = b.error { HStack(spacing: 8) { Text(e).foregroundColor(T.muted); LinkButton(title: "Try again") { call.startBrief(force: true) } }.font(.caption) }
                 }
                 .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: 12).fill(T.note.opacity(0.08)))

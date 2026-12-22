@@ -145,6 +145,8 @@ struct MarkdownView: View {
             switch x {
             case .paragraph(let i, let t): return .paragraph(i, EvidenceLinks.linked(t, root: root))
             case .list(let i, let l): return .list(i, MDList(items: l.items.map { ($0.depth, $0.marker, EvidenceLinks.linked($0.text, root: root)) }))
+            case .quote(let i, let t): return .quote(i, EvidenceLinks.linked(t, root: root))
+            case .table(let i, let t): return .table(i, MDTable(header: t.header, rows: t.rows.map { $0.map { EvidenceLinks.linked($0, root: root) } }))
             default: return x
             }
         }

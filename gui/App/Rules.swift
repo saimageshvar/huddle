@@ -13,7 +13,7 @@ final class Rules: ObservableObject {
     }
 
     func add(_ rule: String) {
-        let r = rule.trimmingCharacters(in: .whitespacesAndNewlines)
+        let r = rule.split(whereSeparator: { $0.isNewline }).joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !r.isEmpty, !list.contains(r) else { return }
         text = (text.isEmpty || text.hasSuffix("\n") ? text : text + "\n") + "- " + r + "\n"
     }

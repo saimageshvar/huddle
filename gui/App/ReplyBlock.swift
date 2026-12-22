@@ -17,7 +17,7 @@ func splitReply(_ text: String) -> (body: String, block: [String: Any]?) {
 }
 
 struct ReplyChip: Identifiable {
-    let id = UUID()
+    let id: Int
     let label: String
     var tool: String?
     var args: [String: Any] = [:]
@@ -25,11 +25,11 @@ struct ReplyChip: Identifiable {
 }
 
 func replyChips(_ block: [String: Any]?) -> [ReplyChip] {
-    ((block?["chips"] as? [[String: Any]]) ?? []).prefix(4).compactMap { c in
+    ((block?["chips"] as? [[String: Any]]) ?? []).prefix(4).enumerated().compactMap { n, c in
         guard let l = c["label"] as? String, !l.isEmpty else { return nil }
-        if let say = c["say"] as? String, !say.isEmpty { return ReplyChip(label: l, say: say) }
+        if let say = c["say"] as? String, !say.isEmpty { return ReplyChip(id: n, label: l, say: say) }
         guard let t = c["tool"] as? String else { return nil }
-        return ReplyChip(label: l, tool: t, args: c["args"] as? [String: Any] ?? [:])
+        return ReplyChip(id: n, label: l, tool: t, args: c["args"] as? [String: Any] ?? [:])
     }
 }
 

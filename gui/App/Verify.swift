@@ -51,7 +51,9 @@ struct VerifyOptionButton: View {
 extension CallModel {
     func optionBut(_ qi: Int, _ oi: Int) {
         let o = otherIndex(qi)
-        if q[qi].other.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { q[qi].other = cleanLabel(request.questions[qi].options[oi].label).0 + ", but " }
+        let starts = request.questions[qi].options.map { cleanLabel($0.label).0 + ", but " }
+        let typed = q[qi].other.trimmingCharacters(in: .whitespacesAndNewlines)
+        if typed.isEmpty || starts.contains(where: { $0.trimmingCharacters(in: .whitespaces) == typed }) { q[qi].other = starts[oi] }
         if request.questions[qi].multiSelect ?? false { q[qi].picked.insert(o) } else { q[qi].picked = [o]; q[qi].previewOpen = nil }
         focusField("q\(qi).other")
     }

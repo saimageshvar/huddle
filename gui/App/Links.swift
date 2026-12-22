@@ -9,10 +9,23 @@ enum EvidenceLinks {
 
     private static let pattern = try! NSRegularExpression(pattern: #"(?<![\w/.:-])((?:~|\.{0,2})?/?(?:[\w.-]+/)+[\w.-]+\.[A-Za-z0-9]{1,8}|[\w-]+\.(?:swift|go|rb|py|js|ts|tsx|jsx|md|json|ya?ml|erb|haml|css|scss|sql|sh|rake))(?::(\d+))?"#)
 
+    /// The agent's directory, then the top of its repository, because replies often write paths from there.
+    private static func bases(_ root: String) -> [String] {
+        var u = URL(fileURLWithPath: root)
+        while u.path != "/" {
+            if FileManager.default.fileExists(atPath: u.appendingPathComponent(".git").path) { return u.path == root ? [root] : [root, u.path] }
+            u.deleteLastPathComponent()
+        }
+        return [root]
+    }
+
     static func url(_ path: String, _ line: String?, root: String) -> URL? {
         var p = path
         if p.hasPrefix("~") { p = NSHomeDirectory() + p.dropFirst() }
-        else if !p.hasPrefix("/") { p = (root as NSString).appendingPathComponent(p) }
+        else if !p.hasPrefix("/") {
+            let rel = p
+            p = bases(root).map { ($0 as NSString).appendingPathComponent(rel) }.first { FileManager.default.fileExists(atPath: $0) } ?? rel
+        }
         p = (p as NSString).standardizingPath
         guard FileManager.default.fileExists(atPath: p) else { return nil }
         let s = template.replacingOccurrences(of: "{path}", with: p.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? p)

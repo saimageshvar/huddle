@@ -10,6 +10,7 @@ extension CallModel {
     }
 
     func acceptGhost(_ qi: Int, _ text: String) {
+        ghostDismissed[qi] = text
         q[qi].noteBackup = q[qi].note
         q[qi].note = q[qi].note.isEmpty ? text : q[qi].note + "\n" + text
         q[qi].noteEdited = false

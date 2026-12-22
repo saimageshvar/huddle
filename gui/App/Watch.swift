@@ -15,6 +15,8 @@ final class FollowWatch: ObservableObject, Identifiable {
     private var lastSize: UInt64
     private var lastGrowth = Date()
     private var checks = 0
+    private var lastCheck = Date()
+    static let quiet = 20.0, busyCheck = 180.0
     private var timer: Timer?
     private var shot: OneShot?
 
@@ -35,8 +37,9 @@ final class FollowWatch: ObservableObject, Identifiable {
         guard status == .watching || status == .fine else { return }
         if Date().timeIntervalSince(started) > 1800 || checks >= 2 { stop(); return }
         let s = FollowWatch.size(path)
-        if s != lastSize { lastSize = s; lastGrowth = Date(); return }
-        guard s > offset + 2000, Date().timeIntervalSince(lastGrowth) > 20 else { return }
+        if s != lastSize { lastSize = s; lastGrowth = Date() }
+        let rested = Date().timeIntervalSince(lastGrowth) > Self.quiet, long = Date().timeIntervalSince(lastCheck) > Self.busyCheck
+        guard s > offset + 2000, rested || long else { return }
         check(upTo: s)
     }
 
@@ -47,6 +50,7 @@ final class FollowWatch: ObservableObject, Identifiable {
         try? h.close()
         offset = end
         checks += 1
+        lastCheck = Date()
         status = .checking
         let text = String(decoding: data, as: UTF8.self).suffix(60_000)
         let prompt = """
@@ -62,6 +66,7 @@ final class FollowWatch: ObservableObject, Identifiable {
             "deviates": ["type": "boolean"], "summary": ["type": "string", "description": "One sentence with the evidence when it deviates, else empty."]]]
         shot = OneShot.run(prompt, schema: schema, cwd: cwd) { [weak self] out in
             guard let self else { return }
+            guard self.timer != nil else { return }
             if out.data?["deviates"] as? Bool == true, let s = out.data?["summary"] as? String, !s.isEmpty {
                 self.status = .deviates(s)
                 self.timer?.invalidate()
@@ -83,7 +88,13 @@ extension Store {
             if let n = r.annotations?[q.question]?["notes"] { lines.append("   note: \(n)") }
         }
         let w = FollowWatch(title: c.sessionName, cwd: c.request.cwd, path: c.request.transcriptPath, answers: lines.joined(separator: "\n"))
-        w.onChange = { [weak self] in self?.objectWillChange.send(); self?.onChange?() }
+        for old in watches where old.path == w.path { old.stop() }
+        watches.removeAll { $0.path == w.path }
+        w.onChange = { [weak self, weak w] in
+            self?.objectWillChange.send()
+            if w?.status == .ended { self?.watches.removeAll { $0.id == w?.id } }
+            self?.onChange?()
+        }
         watches.append(w)
     }
 

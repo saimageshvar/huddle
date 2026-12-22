@@ -40,15 +40,16 @@ enum Precedents {
         var found: [Precedent] = []
         for line in text.split(separator: "\n") {
             guard let e = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any],
-                  let qq = e["question"] as? String, qq != q.question else { continue }
+                  let qq = e["question"] as? String else { continue }
             let theirs = words(qq + " " + ((e["options"] as? [String]) ?? []).joined(separator: " "))
             let score = Double(mine.intersection(theirs).count) / Double(max(1, mine.union(theirs).count))
             if score >= 0.25 {
                 found.append(Precedent(time: Date(timeIntervalSince1970: e["time"] as? Double ?? 0), repo: e["repo"] as? String ?? "",
-                                       question: qq, answer: e["answer"] as? String ?? "", note: e["note"] as? String ?? "", score: score))
+                                       question: qq, answer: (e["answer"] as? String ?? "").replacingOccurrences(of: " (Recommended)", with: ""), note: e["note"] as? String ?? "", score: score))
             }
         }
-        return Array(found.sorted { $0.score > $1.score }.prefix(3))
+        var seen = Set<String>()
+        return Array(found.sorted { $0.score == $1.score ? $0.time > $1.time : $0.score > $1.score }.filter { seen.insert($0.question + "\u{1}" + $0.answer).inserted }.prefix(3))
     }
 }
 
