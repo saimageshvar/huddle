@@ -114,7 +114,7 @@ struct DetailView: View {
                 TabButton(ns: tabNS, selected: call.tab == i, label: call.header(i),
                           icon: call.answered(i) ? "checkmark.circle.fill" : "circle",
                           iconColor: call.answered(i) ? T.done : nil,
-                          warn: call.warnings.contains { $0.w.q == i },
+                          warn: call.visibleWarnings.contains { $0.w.q == i },
                           badge: !call.q[i].note.isEmpty) { animate { call.tab = i } }
                     .accessibilityLabel("\(call.header(i)), \(call.answered(i) ? "answered" : "unanswered")")
             }

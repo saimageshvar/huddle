@@ -4,6 +4,9 @@ struct AnswerWarning: Identifiable {
     let id = UUID()
     let q: Int
     let text: String
+    var also: [Int] = []
+    var quote = ""
+    var place = ""
     var fixLabel: String?
     var fixTool: String?
     var fixArgs: [String: Any] = [:]
@@ -12,11 +15,14 @@ struct AnswerWarning: Identifiable {
 let warningSchema: [String: Any] = [
     "type": "object", "required": ["warnings"],
     "properties": ["warnings": ["type": "array", "items": [
-        "type": "object", "required": ["q", "text", "fix_tool"],
+        "type": "object", "required": ["q", "text", "also", "place", "quote", "fix_tool"],
         "properties": [
             "q": ["type": "integer", "description": "Question number the warning is about, from 1."],
+            "also": ["type": "array", "items": ["type": "integer"], "description": "Other question numbers whose answers this depends on; empty when none."],
             "text": ["type": "string", "description": "One or two plain sentences: what looks wrong and the evidence."],
-            "fix_label": ["type": "string", "description": "Short button text for the fix, like \"Pick b instead\"."],
+            "place": ["type": "string", "enum": ["chat", "transcript", "code", "answers"], "description": "Where the evidence is."],
+            "quote": ["type": "string", "description": "The words that prove it, copied exactly from that place, 4 to 25 words."],
+            "fix_label": ["type": "string", "description": "Short button text for the fix, like \"Pick 2 instead\"."],
             "fix_tool": ["type": "string", "enum": ["none", "select_options", "set_other", "set_note"]],
             "fix_args": ["type": "string", "description": "JSON object of arguments for fix_tool, for example {\"options\":[\"2\"]} or {\"text\":\"...\",\"mode\":\"replace\"}."],
         ]]]],
@@ -26,6 +32,9 @@ func parseWarnings(_ data: [String: Any]?, count: Int) -> [AnswerWarning] {
     ((data?["warnings"] as? [[String: Any]]) ?? []).compactMap { w in
         guard let n = w["q"] as? Int, (1...count).contains(n), let t = w["text"] as? String, !t.isEmpty else { return nil }
         var a = AnswerWarning(q: n - 1, text: t)
+        a.also = (w["also"] as? [Int] ?? []).map { $0 - 1 }.filter { (0..<count).contains($0) && $0 != n - 1 }
+        a.quote = w["quote"] as? String ?? ""
+        a.place = w["place"] as? String ?? ""
         if let tool = w["fix_tool"] as? String, tool != "none",
            let args = (w["fix_args"] as? String).flatMap({ try? JSONSerialization.jsonObject(with: Data($0.utf8)) }) as? [String: Any] {
             a.fixTool = tool; a.fixArgs = args; a.fixLabel = (w["fix_label"] as? String) ?? "Fix"
@@ -34,14 +43,47 @@ func parseWarnings(_ data: [String: Any]?, count: Int) -> [AnswerWarning] {
     }
 }
 
+/// Letters and digits only, so quoting marks, line breaks and JSON escapes do not hide a match.
+func plainText(_ s: String) -> String {
+    String(s.replacingOccurrences(of: "\\n", with: " ").lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }.map(Character.init))
+}
+
 /// Pushback: a quiet background check of an answer or note against the chat, the transcript and the code.
 extension CallModel {
-    func answerSignature(_ qi: Int) -> String { answerText(qi) + "\u{1}" + q[qi].note + "\u{1}" + q[qi].other }
+    func answerSignature(_ qi: Int) -> String { answerText(qi) + "\u{1}" + q[qi].note.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// The answer plus how far the chat has come, because a new reply can settle or raise a contradiction.
+    private func checkSignature(_ qi: Int) -> String {
+        answerSignature(qi) + "\u{1}\(threads[qi].filter { $0.mine }.count)"
+    }
+
+    /// Warnings that still describe the answers as they are now, from checks that are switched on.
+    var visibleWarnings: [SourcedWarning] {
+        warnings.filter { w in
+            (w.source == "notecheck" ? Labs.on(.noteCheck) : Labs.on(.pushback) || Labs.on(.crossQuestion))
+                && w.basis.allSatisfy { answerSignature($0.key) == $0.value }
+                && waved[w.w.q] != answerSignature(w.w.q)
+        }
+    }
+
+    func sourced(_ found: [AnswerWarning], _ source: String, _ asked: Int?, _ at: [String]) -> [SourcedWarning] {
+        found.map { w in
+            let on = Set([w.q] + w.also + (asked.map { [$0] } ?? []))
+            return SourcedWarning(source: source, w: w, basis: Dictionary(uniqueKeysWithValues: on.map { ($0, at[$0]) }))
+        }
+    }
 
     func scheduleChecks() {
+        if tab == q.count { checkNotes() }
+        warnings.removeAll { w in !w.basis.allSatisfy { answerSignature($0.key) == $0.value } }
         guard live, Labs.on(.pushback) || Labs.on(.crossQuestion) else { return }
-        for k in q.indices where answered(k) || !q[k].note.isEmpty {
-            let sig = answerSignature(k)
+        for k in q.indices {
+            guard answered(k) || !q[k].note.isEmpty else {
+                oneShots["check\(k)"]?.cancel(); oneShots["check\(k)"] = nil; checkedSig[k] = nil
+                continue
+            }
+            if threads[k].contains(where: { $0.live }) { continue }
+            let sig = checkSignature(k)
             if checkedSig[k] == sig { continue }
             checkedSig[k] = sig
             runCheck(k, sig)
@@ -50,26 +92,54 @@ extension CallModel {
 
     private func runCheck(_ qi: Int, _ sig: String) {
         oneShots["check\(qi)"]?.cancel()
-        let cross = Labs.on(.crossQuestion)
-        let prompt = """
-        You double-check a user's answer to a question an AI coding agent asked them. Report only real problems you can point to evidence for:
-        - the picked answer or note contradicts something the user said or agreed to in the chat;
+        let cross = Labs.on(.crossQuestion) && q.count > 1, push = Labs.on(.pushback)
+        guard push || cross else { return }
+        let own = """
+        - the picked answer or note goes against something the user themselves said or agreed to in the chat, and they did not change their mind later;
         - the note contradicts the picked answer, or asks for something that does not exist in the code (check with Grep);
-        - the answer contradicts a decision recorded earlier in the agent's transcript.
-        \(cross ? "Also check every other question: report when this answer conflicts with another question's answer, or when another question is already answered by what the user said in a chat. Use that question's number for q." : "Only report about Q\(qi + 1).")
-        Do not restate the options, give advice, or report style issues. If nothing is wrong, return an empty list.
+        - the answer goes against a decision the user made earlier in the agent's transcript, unless this question was asked to reopen it.
+        """
+        let others = "- this answer cannot hold together with another question's answer, or another unanswered question is already answered by what the user said in a chat (use that question's number for q, and list the questions involved in also)."
+        let prompt = """
+        You double-check the user's current answer to Q\(qi + 1), a question an AI coding agent asked them. Report a problem only when the user would say "right, I did not mean that":
+        \([push ? own : "", cross ? others : ""].filter { !$0.isEmpty }.joined(separator: "\n"))
+        Not problems: picking something other than the recommended option or the assistant's suggestion; the newest thing the user said replacing an older one; a question left unanswered; a downside the option states, unless the user ruled that downside out; wording and style. The assistant's opinions are not the user's decisions.
+        Every report needs the exact words that prove it in quote. If you cannot quote them, do not report it. Usually nothing is wrong and the list is empty.
+        \(cross ? "" : "Only report about Q\(qi + 1).")
 
         """ + checkContext(cross ? nil : qi)
         let dir = (request.transcriptPath as NSString).deletingLastPathComponent
+        let at = q.indices.map { answerSignature($0) }
         oneShots["check\(qi)"] = OneShot.run(prompt, schema: warningSchema, cwd: request.cwd, readDirs: [request.cwd, dir]) { [weak self] out in
-            guard let self, self.live, self.answerSignature(qi) == sig else { return }
-            self.oneShots["check\(qi)"] = nil
+            guard let self, self.live else { return }
             self.addCost(out.cost)
-            let found = parseWarnings(out.data, count: self.q.count)
-            withAnimation(Motion.quick) {
-                self.warnings = self.warnings.filter { $0.source != "check\(qi)" }
-                self.warnings += found.map { (source: "check\(qi)", w: $0) }.map { SourcedWarning(source: $0.source, w: $0.w) }
+            guard self.checkedSig[qi] == sig else { return }
+            self.oneShots["check\(qi)"] = nil
+            guard out.data != nil else { self.checkedSig[qi] = nil; return }
+            self.keepProven(parseWarnings(out.data, count: self.q.count)) { found in
+                guard self.checkedSig[qi] == sig else { return }
+                withAnimation(Motion.quick) { self.warnings = self.warnings.filter { $0.source != "check\(qi)" } + self.sourced(found, "check\(qi)", qi, at) }
             }
+        }
+    }
+
+    /// Drops a warning whose quote is not where it says it is; small models sometimes make the evidence up.
+    func keepProven(_ found: [AnswerWarning], done: @escaping ([AnswerWarning]) -> Void) {
+        guard !found.isEmpty else { done([]); return }
+        let here = plainText(threads.flatMap { $0 }.filter { $0.action == nil }.map(\.text).joined(separator: " ")
+            + q.indices.map { answerText($0) + " " + q[$0].note }.joined(separator: " ") + questionsBlock(request))
+        let path = request.transcriptPath
+        DispatchQueue.global(qos: .utility).async {
+            var file: String?
+            let ok = found.filter { w in
+                let quote = plainText(w.quote)
+                guard quote.count >= 6 else { return false }
+                if w.place == "code" { return true }
+                if here.contains(quote) { return true }
+                if file == nil { file = plainText(String(decoding: (try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe))?.suffix(20_000_000) ?? Data(), as: UTF8.self)) }
+                return file!.contains(quote)
+            }
+            DispatchQueue.main.async { done(ok) }
         }
     }
 
@@ -80,12 +150,17 @@ extension CallModel {
             var a = w.fixArgs
             a["q"] = w.q + 1
             lastChatQ = w.q
-            _ = perform(tool, a)
+            let r = perform(tool, a)
+            if !r.ok { flash = "That fix no longer fits this question." }
         }
-        withAnimation(Motion.quick) { _ = warnings.remove(at: k) }
+        withAnimation(Motion.quick) { warnings.removeAll { $0.w.id == id } }
     }
 
-    func dismissWarning(_ id: UUID) { withAnimation(Motion.quick) { warnings.removeAll { $0.w.id == id } } }
+    /// Closing a warning means "I know": nothing more is said about this question until its answer changes.
+    func dismissWarning(_ id: UUID) {
+        guard let w = warnings.first(where: { $0.w.id == id })?.w else { return }
+        withAnimation(Motion.quick) { waved[w.q] = answerSignature(w.q); warnings.removeAll { $0.w.id == id } }
+    }
 
     func addCost(_ c: Double) { if c > 0 { cost += c } }
 }
@@ -93,14 +168,17 @@ extension CallModel {
 struct SourcedWarning: Identifiable {
     let source: String
     let w: AnswerWarning
+    /// The answers it was made for, by question; it shows only while they are unchanged.
+    let basis: [Int: String]
     var id: UUID { w.id }
 }
 
 struct WarningList: View {
     @ObservedObject var call: CallModel
+    @ObservedObject var labs = Labs.shared
     let i: Int
     var body: some View {
-        let ws = call.warnings.filter { $0.w.q == i }
+        let ws = call.visibleWarnings.filter { $0.w.q == i }
         if !ws.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(ws) { s in

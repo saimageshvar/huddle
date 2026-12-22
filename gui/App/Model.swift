@@ -89,6 +89,8 @@ final class CallModel: ObservableObject, Identifiable {
     /// Labs that have let a response go, by the response they saw.
     var cleared: [String: String] = [:]
     @Published var warnings: [SourcedWarning] = []
+    /// Questions whose warnings the user closed, with the answer they closed them on.
+    @Published var waved: [Int: String] = [:]
     @Published var cost: Double = 0
     @Published var brief: CallBrief?
     var briefSent = false
@@ -379,6 +381,7 @@ final class CallModel: ObservableObject, Identifiable {
         default: break
         }
         if rk == "chat", kind == .done || kind == .error || kind == .waiting { runQueuedDrafts() }
+        if rk == "chat", kind == .done { scheduleChecks() }
     }
 
     private func isNone(_ s: String) -> Bool { s.trimmingCharacters(in: CharacterSet(charactersIn: "`.*_ \n")).uppercased() == "NONE" }
