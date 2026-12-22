@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 A=Huddle.app/Contents
 mkdir -p $A/MacOS
 sh features.sh > .features.swift
-swiftc -parse-as-library -O Shared/Wire.swift App/*.swift $(ls App/Features/*.swift 2>/dev/null) .features.swift -o $A/MacOS/Huddle
+swiftc -parse-as-library -O -j "$(sysctl -n hw.ncpu)" Shared/Wire.swift App/*.swift $(ls App/Features/*.swift 2>/dev/null) .features.swift -o $A/MacOS/Huddle
 swiftc -O Shared/Wire.swift Hook/*.swift -o $A/MacOS/huddle-hook
 mkdir -p $A/Resources
 cp ../prompt/*.md $A/Resources/
