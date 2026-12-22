@@ -19,7 +19,7 @@ No SwiftUI `@State` (the Command Line Tools lack the macro plugin): state lives 
 ## Settings and Labs
 
 Settings (⌘, or the menu-bar menu) has General (assistant model and effort, editor link), My rules,
-and Labs: 20 experimental side-pane features, each off until you switch it on. Nothing needs a
+and Labs: 50 experimental features, each off until you switch it on. Nothing needs a
 restart: interface flags apply at once, flags that change the assistant's behaviour reach it as a
 `<huddle_labs>` block on your next chat message (a resumed session keeps its first system prompt),
 and background ones start or stop with the switch.
@@ -27,6 +27,8 @@ and background ones start or stop with the switch.
 Background checks (push back, you should know, story so far, note check, explain terms,
 follow-through) run as one-shot `claude -p` calls outside the chat session: no MCP servers, no
 saved session, structured output, Haiku unless noted. They never add to the chat's history.
+
+These 20 are built into the side chat:
 
 | Lab | What it does | Model calls |
 |---|---|---|
@@ -50,3 +52,26 @@ saved session, structured output, Haiku unless noted. They never add to the chat
 | Explain terms | Chips for ids and code terms; popover explanation | Haiku, per click |
 | Slash commands | `/` lists commands above the composer | none |
 | Bulk answers | Answers across questions in one turn; Review fills Recommended | in chat |
+
+A warning (push back, cross-question, note check) shows only while the answers it was made for are
+unchanged, and only when the words it quotes are found in the chat, the question or the transcript.
+
+### One file per lab
+
+The other 30 labs live in `App/Features`, one file each. Settings › Labs lists them by group with what
+they do; the ones marked "uses extra tokens" call the model. Model labs run when you press their button,
+except Second self, which makes one Haiku call per question set once it has seen five answers.
+
+- To remove one, delete its file and its test in `Tests/Features`, or `git revert` its commit. `build.sh`
+  lists the files, so nothing else changes. No lab depends on another.
+- To add one, make a file whose type has the same name and conforms to `LabFeature`
+  (`App/LabFeature.swift` lists the places and moments a lab can hook into).
+
+Labs that remember keep their files in `~/.huddle`: `decisions.jsonl` (Decision log, Second self,
+Learn my rules), `drafts/` (Draft recovery, one week) and `guesses.json` (Second self).
+
+## Tests
+
+    ./gui/test.sh                      # everything, off screen, about ten seconds
+    ./gui/test.sh Council --live       # one test against the real model
+    HUDDLE_SHOTS=/some/dir ./gui/test.sh   # also saves a picture of each lab
