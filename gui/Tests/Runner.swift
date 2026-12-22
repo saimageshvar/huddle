@@ -85,3 +85,7 @@ let live = CommandLine.arguments.contains("--live")
         exit(failures == 0 ? 0 : 1)
     }
 }
+
+func keyPress(_ w: NSWindow, _ code: UInt16, _ chars: String, _ mods: NSEvent.ModifierFlags = []) -> NSEvent {
+    NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: mods, timestamp: 0, windowNumber: w.windowNumber, context: nil, characters: chars, charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code)!
+}

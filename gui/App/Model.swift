@@ -569,7 +569,7 @@ final class Store: ObservableObject {
 
     func respond(_ c: CallModel, _ r: Response) {
         guard c.live, !held(c, r) else { return }
-        let r = Labs.shared.active.reduce(r) { $1.amend(c, $0) }
+        let r = c.outgoing(r)
         guard var data = try? JSONEncoder().encode(r) else { return }
         data.append(10)
         _ = writeAll(c.fd, data)

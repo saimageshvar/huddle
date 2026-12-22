@@ -80,3 +80,27 @@ struct LabPopover<C: View>: View {
             .popover(isPresented: Binding(get: { open.on }, set: { open.on = $0 }), arrowEdge: .bottom) { content }
     }
 }
+
+/// A question over the window that a lab asks before something is sent.
+struct LabSheet<C: View>: View {
+    let icon: String
+    let title: String
+    var tint: Color = T.note
+    @ViewBuilder var content: C
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.35).contentShape(Rectangle()).onTapGesture {}
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 8) { Image(systemName: icon).foregroundColor(tint); Text(title).font(.title3.bold()) }
+                content
+            }
+            .padding(24).frame(width: 520)
+            .background(RoundedRectangle(cornerRadius: 14).fill(T.page).shadow(color: .black.opacity(0.2), radius: 18, y: 8))
+        }.transition(.opacity)
+    }
+}
+
+extension CallModel {
+    /// The answer as it would leave now, with what the labs add.
+    func outgoing(_ r: Response) -> Response { Labs.shared.active.reduce(r) { $1.amend(self, $0) } }
+}
