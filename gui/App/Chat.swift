@@ -287,7 +287,7 @@ struct MsgView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     bubble(shown)
                     if !msg.live && !msg.failed && !msg.text.isEmpty {
-                        HStack(spacing: 8) {
+                        FlowRow(spacing: 6) {
                             small("Copy", "doc.on.doc") {
                                 NSPasteboard.general.clearContents()
                                 NSPasteboard.general.setString(shown, forType: .string)
