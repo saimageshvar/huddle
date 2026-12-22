@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Runs a local program off the main thread and returns what it printed, cut at `limit` bytes; nil when it could not run or failed.
+/// Runs a local program off the main thread and returns what it printed, cut at `limit` bytes; nil when it could not run, failed or took too long.
 func runLocal(_ exe: String, _ args: [String], cwd: String, limit: Int = 2_000_000, ok: Set<Int32> = [0], done: @escaping (String?) -> Void) {
     DispatchQueue.global(qos: .userInitiated).async {
         let out = runLocalNow(exe, args, cwd: cwd, limit: limit, ok: ok)
@@ -8,7 +8,7 @@ func runLocal(_ exe: String, _ args: [String], cwd: String, limit: Int = 2_000_0
     }
 }
 
-func runLocalNow(_ exe: String, _ args: [String], cwd: String, limit: Int = 2_000_000, ok: Set<Int32> = [0]) -> String? {
+func runLocalNow(_ exe: String, _ args: [String], cwd: String, limit: Int = 2_000_000, ok: Set<Int32> = [0], timeout: Double = 20) -> String? {
     guard FileManager.default.fileExists(atPath: cwd) else { return nil }
     let p = Process()
     p.executableURL = URL(fileURLWithPath: exe)
@@ -19,6 +19,9 @@ func runLocalNow(_ exe: String, _ args: [String], cwd: String, limit: Int = 2_00
     p.standardError = FileHandle.nullDevice
     p.standardInput = FileHandle.nullDevice
     guard (try? p.run()) != nil else { return nil }
+    let late = DispatchWorkItem { p.terminate() }
+    DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: late)
+    defer { late.cancel() }
     let h = pipe.fileHandleForReading
     var data = Data()
     var cut = false
@@ -29,7 +32,7 @@ func runLocalNow(_ exe: String, _ args: [String], cwd: String, limit: Int = 2_00
         if data.count > limit { cut = true; p.terminate(); break }
     }
     p.waitUntilExit()
-    return cut || ok.contains(p.terminationStatus) ? String(decoding: data.prefix(limit), as: UTF8.self) : nil
+    return cut || p.terminationReason == .exit && ok.contains(p.terminationStatus) ? String(decoding: data.prefix(limit), as: UTF8.self) : nil
 }
 
 /// The newest events of a session's transcript, read from the end so a very long one stays cheap.
@@ -77,7 +80,7 @@ struct LabPopover<C: View>: View {
     @StateObject private var open = Flag()
     var body: some View {
         LabButton(title: title, icon: icon, active: open.on) { onOpen(); open.on = true }.help(help)
-            .popover(isPresented: Binding(get: { open.on }, set: { open.on = $0 }), arrowEdge: .bottom) { content }
+            .popover(isPresented: Binding(get: { open.on }, set: { open.on = $0 }), arrowEdge: .bottom) { content.background(T.page) }
     }
 }
 

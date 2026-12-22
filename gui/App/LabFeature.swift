@@ -75,6 +75,8 @@ extension LabFeature {
 /// Everything the labs that are on add at one place in the window.
 struct Slot: View {
     let slot: LabSlot
+    /// Makes every redraw of the parent reach the labs; the slot alone looks unchanged because it holds the same objects.
+    private let redraw = UUID()
     @ObservedObject var labs = Labs.shared
     init(_ slot: LabSlot) { self.slot = slot }
     var body: some View {
