@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 B=.build-tests; mkdir -p $B
 sh features.sh > $B/features.swift
 { echo "let allTests: [(String, () -> Void)] = ["
-  for f in Tests/Core.swift Tests/Features/*.swift; do [ -e "$f" ] && n=$(basename "$f" .swift) && echo "    (\"$n\", test$n),"; done
+  for f in Tests/CoreTests.swift Tests/Features/*Tests.swift; do [ -e "$f" ] && n=$(basename "$f" Tests.swift) && echo "    (\"$n\", test$n),"; done
   echo "]"; } > $B/list.swift
 swiftc -parse-as-library -suppress-warnings -Onone -D TESTING -j 8 Shared/Wire.swift App/*.swift $(ls App/Features/*.swift 2>/dev/null) $B/features.swift \
   Tests/*.swift $(ls Tests/Features/*.swift 2>/dev/null) $B/list.swift -o $B/huddle-tests
