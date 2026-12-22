@@ -85,6 +85,9 @@ final class CallModel: ObservableObject, Identifiable {
     var lastChatQ = 0
     @Published var oneShots: [String: OneShot] = [:]
     var checkedSig: [Int: String] = [:]
+    var labStates: [ObjectIdentifier: AnyObject] = [:]
+    /// Labs that have let a response go, by the response they saw.
+    var cleared: [String: String] = [:]
     @Published var warnings: [SourcedWarning] = []
     @Published var cost: Double = 0
     @Published var brief: CallBrief?
@@ -205,11 +208,15 @@ final class CallModel: ObservableObject, Identifiable {
             labsPart = "\n\n" + (labs.isEmpty ? "<huddle_labs>No lab features are on now.</huddle_labs>" : labs)
             labsSent = labs
         }
-        if let id = ask(qi, "chat", "[Q\(qi + 1): \(header(qi))] \(body)\n\n" + turnBlock() + labsPart + takeBriefForChat() + takePrecedentsForChat(qi), images: paths) {
+        if let id = ask(qi, "chat", "[Q\(qi + 1): \(header(qi))] \(body)\n\n" + turnBlock() + labsPart + takeBriefForChat() + takePrecedentsForChat(qi) + labContext(qi), images: paths) {
             threads[qi][threads[qi].count - 1].req = id
         } else {
             fail(qi, "chat", "Could not start the assistant. Is the claude command installed?")
         }
+    }
+
+    private func labContext(_ qi: Int) -> String {
+        Labs.shared.active.map { $0.chatContext(self, qi) }.filter { !$0.isEmpty }.map { "\n\n" + $0 }.joined()
     }
 
     private var anyBusy: Bool {
@@ -541,13 +548,14 @@ final class Store: ObservableObject {
     }
 
     var current: CallModel? { calls.first { $0.id == selected } }
-    var waiting: Int { calls.filter { $0.live }.count }
+    var waiting: Int { calls.filter { $0.live && !$0.silenced }.count }
 
     func add(_ request: Request, fd: Int32) {
         let c = CallModel(request: request, fd: fd)
         c.respondHandler = { [weak self, weak c] r in if let c { self?.respond(c, r) } }
         calls.append(c)
         if selected == nil { selected = c.id }
+        Labs.shared.active.forEach { $0.arrived(self, c) }
         onArrival?()
         onChange?()
     }
@@ -560,12 +568,16 @@ final class Store: ObservableObject {
     }
 
     func respond(_ c: CallModel, _ r: Response) {
-        guard c.live, var data = try? JSONEncoder().encode(r) else { return }
+        guard c.live, !held(c, r) else { return }
+        let r = Labs.shared.active.reduce(r) { $1.amend(c, $0) }
+        guard var data = try? JSONEncoder().encode(r) else { return }
         data.append(10)
         _ = writeAll(c.fd, data)
         shutdown(c.fd, SHUT_RDWR)
         startWatch(c, r)
         Precedents.record(c, r)
+        Decisions.shared.record(c, r)
+        Labs.shared.active.forEach { $0.sent(self, c, r) }
         c.state = .answered
         c.stopAgent()
         remove(c)
@@ -589,6 +601,7 @@ final class Store: ObservableObject {
     func cancel(fd: Int32) {
         guard let c = calls.first(where: { $0.fd == fd && $0.live }) else { return }
         c.stopAgent()
+        Labs.shared.active.forEach { $0.left(self, c) }
         if c.late { remove(c); return }
         c.state = .cancelled
         onChange?()
@@ -600,8 +613,9 @@ final class Store: ObservableObject {
 
     private func tick() {
         now = Date()
+        Labs.shared.active.forEach { $0.tick(self) }
         var nag = false
-        for c in calls where c.live && now.timeIntervalSince(c.lastAlert) >= Self.alertAfter { c.lastAlert = now; nag = true }
+        for c in calls where c.live && !c.silenced && now.timeIntervalSince(c.lastAlert) >= Self.alertAfter { c.lastAlert = now; nag = true }
         if nag { onNag?() }
     }
 

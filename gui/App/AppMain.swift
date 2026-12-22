@@ -144,6 +144,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         return true
     }
 
+    static let silent = ProcessInfo.processInfo.environment["HUDDLE_SILENT"] == "1"
+
+    /// Brings the window forward without taking the keyboard, unless a lab asks to wait.
+    func raise() {
+        guard !Labs.shared.active.contains(where: { $0.holdsRaise(self) }) else { return }
+        NSApp.setActivationPolicy(.regular)
+        window.orderFrontRegardless()
+    }
+
     static func field(_ key: String, in v: NSView?) -> PlaceholderTextView? {
         guard let v else { return nil }
         if let t = v as? PlaceholderTextView, t.key == key { return t }
@@ -176,15 +185,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         store.onChange = { [weak self] in self?.refreshStatus() }
         store.onArrival = { [weak self] in
-            NSSound(named: "Glass")?.play()
-            NSApp.setActivationPolicy(.regular)
-            self?.window.orderFrontRegardless()
+            if !Self.silent { NSSound(named: "Glass")?.play() }
+            self?.raise()
         }
         store.onNag = { [weak self] in
-            NSSound(named: "Glass")?.play()
+            if !Self.silent { NSSound(named: "Glass")?.play() }
             NSApp.setActivationPolicy(.regular)
             if NSApp.isActive == false { NSApp.requestUserAttention(.criticalRequest) }
-            self?.window.orderFrontRegardless()
+            self?.raise()
         }
         for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.updateBlink() }
@@ -194,7 +202,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         LayoutState.shared.$zoomed.sink { [weak self] z in self?.window.title = z ? "Huddle · chat zoomed" : "Huddle" }.store(in: &bag)
         refreshStatus()
         if !CommandLine.arguments.contains("--quiet") { DispatchQueue.main.async { [weak self] in self?.openWindow() } }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in (self?.mainlineKey(e) ?? false) ? nil : e }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
+            guard let self else { return e }
+            return Labs.shared.active.contains { $0.key(self, e) } || self.mainlineKey(e) ? nil : e
+        }
         installEditMenu()
         pruneCalls()
     }
@@ -390,7 +401,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 }
 
-@main enum HuddleMain {
+#if !TESTING
+@main
+#endif
+enum HuddleMain {
     static func main() {
         let app = NSApplication.shared
         let delegate = AppDelegate()

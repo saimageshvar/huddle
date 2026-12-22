@@ -5,10 +5,21 @@ import Foundation
 final class OneShot {
     struct Output { var data: [String: Any]?; var cost: Double; var error: String? }
     private let proc = Process()
+    #if TESTING
+    /// Stands in for the model in tests.
+    static var fake: ((String) -> [String: Any]?)?
+    #endif
 
     @discardableResult
     static func run(_ prompt: String, schema: [String: Any], cwd: String, readDirs: [String]? = nil, model: String = "haiku",
                     done: @escaping (Output) -> Void) -> OneShot? {
+        #if TESTING
+        if let f = fake {
+            let data = f(prompt)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { done(Output(data: data, cost: 0.001, error: data == nil ? "No answer" : nil)) }
+            return OneShot()
+        }
+        #endif
         guard let exe = claudePath, let sd = try? JSONSerialization.data(withJSONObject: schema) else { return nil }
         let o = OneShot()
         var args = ["-p", "--name", "huddle [Hdl]", "--model", model, "--strict-mcp-config", "--no-session-persistence",

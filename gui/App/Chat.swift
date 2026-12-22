@@ -24,6 +24,7 @@ struct ChatPane: View {
             header
             Divider()
             StoryHeader(call: call)
+            Slot(.chatTop(call, i))
             messages
             Divider()
             SlashPalette(call: call, i: i)
@@ -56,6 +57,7 @@ struct ChatPane: View {
                         .padding(.horizontal, 9).padding(.vertical, 6).overlay(RoundedRectangle(cornerRadius: 8).stroke(T.border)).hoverTint()
                 }.buttonStyle(.plain).pointer().disabled(busy).help("Ask for a side-by-side table of the options")
             }
+            Slot(.chatTools(call, i))
             if zoomed { pickers }
             Button { layout.zoomed.toggle() } label: {
                 HStack(spacing: 5) {
@@ -309,6 +311,7 @@ struct MsgView: View {
                             let chips = replyChips(splitReply(msg.text).block)
                             if !chips.isEmpty { ReplyChipsView(call: call, i: i, chips: chips) }
                         }
+                        Slot(.reply(call, i, msg))
                     }
                 }
                 Spacer(minLength: 20)

@@ -87,33 +87,53 @@ struct LabsSettings: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Labs").font(.title2.weight(.semibold))
-                Text("\(labs.enabled.count) of \(Lab.allCases.count) on").foregroundColor(T.muted)
+                Text("\(labs.count) of \(labs.total) on").foregroundColor(T.muted)
                 Spacer()
                 TextField("Search", text: $state.labQuery).textFieldStyle(.roundedBorder).frame(width: 200)
-                Button("Turn all off") { labs.allOff() }.disabled(labs.enabled.isEmpty)
+                Button("Turn all off") { labs.allOff() }.disabled(labs.count == 0)
             }
-            Text("Experimental features for the side pane. Changes apply at once; ones that change the assistant's behaviour apply from your next chat message.")
+            Text("Experimental features. Changes apply at once; ones that change the assistant's behaviour apply from your next chat message.")
                 .foregroundColor(T.muted).fixedSize(horizontal: false, vertical: true)
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 14, alignment: .top), GridItem(.flexible(), spacing: 14, alignment: .top)], spacing: 14) {
-                ForEach(shown) { l in LabCard(lab: l, on: labs.binding(l)) }
+            ForEach(LabGroup.allCases, id: \.self) { g in
+                let fs = features(g)
+                if !fs.isEmpty {
+                    Text(g.rawValue).font(.headline).padding(.top, 6)
+                    grid { ForEach(fs, id: \.id) { f in LabCard(title: f.title, blurb: f.blurb, usesTokens: f.usesTokens, on: labs.binding(f)) } }
+                }
+            }
+            if !shown.isEmpty {
+                Text("Side chat").font(.headline).padding(.top, 6)
+                grid { ForEach(shown) { l in LabCard(title: l.title, blurb: l.blurb, usesTokens: l.usesTokens, on: labs.binding(l)) } }
             }
         }
+    }
+
+    func features(_ g: LabGroup) -> [any LabFeature] {
+        let q = state.labQuery.trimmingCharacters(in: .whitespaces).lowercased()
+        return labFeatures.filter { $0.group == g && (q.isEmpty || $0.title.lowercased().contains(q) || $0.blurb.lowercased().contains(q)) }
+            .sorted { $0.title < $1.title }
+    }
+
+    func grid<C: View>(@ViewBuilder _ content: () -> C) -> some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 14, alignment: .top), GridItem(.flexible(), spacing: 14, alignment: .top)], spacing: 14, content: content)
     }
 }
 
 struct LabCard: View {
-    let lab: Lab
+    let title: String
+    let blurb: String
+    let usesTokens: Bool
     @Binding var on: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top) {
-                Text(lab.title).fontWeight(.semibold)
+                Text(title).fontWeight(.semibold)
                 Spacer()
                 Toggle("", isOn: $on).toggleStyle(.switch).labelsHidden().controlSize(.small)
             }
-            Text(lab.blurb).font(.callout).foregroundColor(T.muted).fixedSize(horizontal: false, vertical: true)
-            if lab.usesTokens { Chip(text: "uses extra tokens") }
+            Text(blurb).font(.callout).foregroundColor(T.muted).fixedSize(horizontal: false, vertical: true)
+            if usesTokens { Chip(text: "uses extra tokens") }
         }
         .padding(14)
         .frame(maxWidth: .infinity, minHeight: 120, alignment: .topLeading)

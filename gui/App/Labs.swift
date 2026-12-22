@@ -88,8 +88,25 @@ enum Lab: String, CaseIterable, Identifiable {
 final class Labs: ObservableObject {
     static let shared = Labs()
     @Published private(set) var enabled: Set<Lab>
+    @Published private(set) var features: Set<String> { didSet { active = labFeatures.filter { features.contains($0.id) } } }
+    private(set) var active: [any LabFeature] = []
 
-    private init() { enabled = Set(Lab.allCases.filter { UserDefaults.standard.bool(forKey: $0.key) }) }
+    private init() {
+        enabled = Set(Lab.allCases.filter { UserDefaults.standard.bool(forKey: $0.key) })
+        let on = labFeatures.filter { UserDefaults.standard.bool(forKey: "lab." + $0.id) }
+        features = Set(on.map { $0.id })
+        active = on
+    }
+
+    var count: Int { enabled.count + active.count }
+    var total: Int { Lab.allCases.count + labFeatures.count }
+
+    func set(_ f: any LabFeature, _ on: Bool) {
+        UserDefaults.standard.set(on, forKey: "lab." + f.id)
+        if on { features.insert(f.id) } else { features.remove(f.id) }
+    }
+
+    func binding(_ f: any LabFeature) -> Binding<Bool> { Binding(get: { self.features.contains(f.id) }, set: { self.set(f, $0) }) }
 
     static func on(_ l: Lab) -> Bool { shared.enabled.contains(l) }
 
@@ -98,13 +115,17 @@ final class Labs: ObservableObject {
         if on { enabled.insert(l) } else { enabled.remove(l) }
     }
 
-    func allOff() { for l in enabled { set(l, false) } }
+    func allOff() {
+        for l in enabled { set(l, false) }
+        for f in active { set(f, false) }
+    }
 
     func binding(_ l: Lab) -> Binding<Bool> { Binding(get: { self.enabled.contains(l) }, set: { self.set(l, $0) }) }
 
     /// The instructions of every flag that is on, as one block for the next chat message; empty when none adds any.
     var promptBlock: String {
         var parts = Lab.allCases.filter { enabled.contains($0) }.compactMap { $0.promptSection }
+        parts += active.compactMap { $0.prompt }
         if enabled.contains(.prefMemory) {
             let rules = Rules.shared.list
             parts.append("- The user's standing rules. Apply them to every question; when an option matches or breaks one, say so (\"Matches your rule: …\"). When the user states a new lasting preference, offer to keep it with the huddle tool remember_rule (it asks the user first)." + (rules.isEmpty ? " No rules yet." : "\n" + rules.map { "  - " + $0 }.joined(separator: "\n")))

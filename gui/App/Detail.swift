@@ -20,6 +20,7 @@ struct DetailView: View {
                     }.padding(20).background(RoundedRectangle(cornerRadius: 12).fill(T.page))
                 }
             }
+            Slot(.window(store, call))
             if let f = call.flash {
                 VStack { Spacer(); Text(f).padding(.horizontal, 14).padding(.vertical, 8)
                     .foregroundColor(T.inkText).background(RoundedRectangle(cornerRadius: 8).fill(T.ink)).padding(.bottom, 70) }
@@ -92,6 +93,7 @@ struct DetailView: View {
                 Text(call.shortId)
             }.foregroundColor(T.muted)
             Spacer()
+            Slot(.header(store, call))
             if call.live {
                 OutlineButton(title: "Dismiss", icon: "xmark") { dismissQuestion() }.help("Drop the question so you can talk first (Esc twice)")
                 OutlineButton(title: "Send back…", icon: "arrow.uturn.left") { openSendBack() }
@@ -147,6 +149,7 @@ struct DetailView: View {
                 Text("\(call.answeredCount) of \(call.q.count) answered").foregroundColor(T.muted)
             }
             Spacer()
+            Slot(.footer(call))
             if call.single {
                 PrimaryButton(title: call.answeredCount > 0 ? "Send answer →" : "Send without answering →", enabled: call.live) {
                     store.respond(call, call.answerResponse())
@@ -272,16 +275,19 @@ struct QuestionView: View {
                     } else {
                         HStack { Spacer(); chips }
                     }
-                    let parts = question.question.split(separator: "\n", maxSplits: 1).map(String.init)
+                    let parts = call.shown(i).question.split(separator: "\n", maxSplits: 1).map(String.init)
                     Text(inlineMarkdown(parts.first ?? "")).font(.title3.bold()).fixedSize(horizontal: false, vertical: true)
                     if parts.count > 1 {
                         MarkdownView(text: parts[1].trimmingCharacters(in: .whitespacesAndNewlines))
                     }
                     TermChips(call: call, i: i)
+                    Slot(.question(call, i))
                     ForEach(0..<question.options.count, id: \.self) { oi in
                         OptionCard(call: call, i: i, oi: oi, compact: compact, maxPreview: geo.size.height * 0.4)
                     }
                     OtherCard(call: call, i: i)
+                    LabToolRow(call: call, i: i)
+                    Slot(.answers(call, i))
                     PrecedentCard(call: call, i: i)
                     WarningList(call: call, i: i)
                     GhostNoteView(call: call, i: i)
@@ -385,11 +391,11 @@ struct OptionCard: View {
     @ObservedObject var labs = Labs.shared
 
     var body: some View {
-        let o = call.request.questions[i].options[oi]
+        let o = call.shown(i).options[oi]
         let multi = call.request.questions[i].multiSelect ?? false
         let on = call.q[i].picked.contains(oi)
         let open = call.q[i].previewOpen == oi
-        let (label, recommended) = cleanLabel(o.label)
+        let (label, recommended) = call.shownLabel(i, o.label)
         let focused = call.kbFocus[i] == oi
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 10) {
@@ -410,6 +416,7 @@ struct OptionCard: View {
                         }
                     }
                     if let d = o.description, !d.isEmpty { Text(d).font(.callout).foregroundColor(T.muted) }
+                    Slot(.option(call, i, oi))
                 }
                 Spacer(minLength: 8)
                 if o.preview != nil {
