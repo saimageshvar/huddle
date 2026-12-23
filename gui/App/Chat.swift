@@ -124,11 +124,10 @@ struct ChatPane: View {
     var chips: some View {
         FlowRow(spacing: 8) {
             advisorCard
-            ForEach(["Explain the question in simpler terms", "What would you pick, and why?"], id: \.self) { s in
-                Button { call.sendChat(i, s) } label: {
-                    Text(s).padding(.horizontal, 12).padding(.vertical, 6).overlay(Capsule().stroke(T.border)).contentShape(Capsule()).hoverTint(14)
-                }.buttonStyle(.plain).pointer()
-            }
+            let ask = "What would you pick, and why?"
+            Button { call.sendChat(i, ask) } label: {
+                Text(ask).padding(.horizontal, 12).padding(.vertical, 6).overlay(Capsule().stroke(T.border)).contentShape(Capsule()).hoverTint(14)
+            }.buttonStyle(.plain).pointer()
         }
     }
 
