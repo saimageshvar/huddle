@@ -19,7 +19,7 @@ No SwiftUI `@State` (the Command Line Tools lack the macro plugin): state lives 
 ## Settings and Labs
 
 Settings (⌘, or the menu-bar menu) has General (assistant model and effort, editor link), My rules,
-and Labs: 29 experimental features, each off until you switch it on. Nothing needs a
+and Labs: 28 experimental features, each off until you switch it on. Nothing needs a
 restart: interface flags apply at once, flags that change the assistant's behaviour reach it as a
 `<huddle_labs>` block on your next chat message (a resumed session keeps its first system prompt),
 and background ones start or stop with the switch.
@@ -58,7 +58,7 @@ unchanged, and only when the words it quotes are found in the chat, the question
 
 ### One file per lab
 
-The other 9 labs live in `App/Features`, one file each. Settings › Labs lists them by group with what
+The other 8 labs live in `App/Features`, one file each. Settings › Labs lists them by group with what
 they do; the ones marked "uses extra tokens" call the model, and only when you press their button.
 
 - To remove one, delete its file and its test in `Tests/Features`, or `git revert` its commits. `build.sh`
