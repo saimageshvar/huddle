@@ -136,24 +136,9 @@ enum MD {
 
 struct MarkdownView: View {
     let text: String
-    var linkRoot: String? = nil
-
-    static func blocks(_ text: String, _ linkRoot: String?) -> [MDBlock] {
-        let b = MD.parse(text)
-        guard let root = linkRoot else { return b }
-        return b.map { x in
-            switch x {
-            case .paragraph(let i, let t): return .paragraph(i, EvidenceLinks.linked(t, root: root))
-            case .list(let i, let l): return .list(i, MDList(items: l.items.map { ($0.depth, $0.marker, EvidenceLinks.linked($0.text, root: root)) }))
-            case .quote(let i, let t): return .quote(i, EvidenceLinks.linked(t, root: root))
-            case .table(let i, let t): return .table(i, MDTable(header: t.header, rows: t.rows.map { $0.map { EvidenceLinks.linked($0, root: root) } }))
-            default: return x
-            }
-        }
-    }
 
     var body: some View {
-        let blocks = Labs.shared.active.lazy.compactMap { $0.blocks(text, linkRoot) }.first ?? Self.blocks(text, linkRoot)
+        let blocks = Labs.shared.active.lazy.compactMap { $0.blocks(text) }.first ?? MD.parse(text)
         VStack(alignment: .leading, spacing: 10) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { _, b in view(b) }
         }

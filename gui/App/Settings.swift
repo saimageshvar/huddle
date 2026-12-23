@@ -10,7 +10,6 @@ final class SettingsState: ObservableObject {
     static let shared = SettingsState()
     @Published var section = SettingsSection.general
     @Published var labQuery = ""
-    @Published var editorURL = EvidenceLinks.template { didSet { EvidenceLinks.template = editorURL } }
 }
 
 struct SettingsView: View {
@@ -47,7 +46,6 @@ struct SettingsView: View {
 }
 
 struct GeneralSettings: View {
-    @ObservedObject var state = SettingsState.shared
     @ObservedObject var prefs = PrefsObject.shared
 
     var body: some View {
@@ -64,12 +62,6 @@ struct GeneralSettings: View {
                     .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 360)
             }
             Text("The chat's own picker changes the same setting.").font(.callout).foregroundColor(T.muted)
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Editor link").fontWeight(.semibold)
-                TextField("vscode://file{path}:{line}", text: $state.editorURL).textFieldStyle(.roundedBorder).frame(maxWidth: 360)
-                Text("Used by Evidence links in Labs. {path} and {line} are filled in; for example cursor://file{path}:{line} or idea://open?file={path}&line={line}.")
-                    .font(.callout).foregroundColor(T.muted).fixedSize(horizontal: false, vertical: true)
-            }
         }
     }
 }

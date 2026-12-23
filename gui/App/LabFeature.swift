@@ -26,7 +26,7 @@ protocol LabFeature {
     func order(_ calls: [CallModel]) -> [CallModel]
     func reword(_ call: CallModel, _ i: Int) -> Question?
     /// Parsed Markdown with its links, when a lab has it ready.
-    func blocks(_ text: String, _ linkRoot: String?) -> [MDBlock]?
+    func blocks(_ text: String) -> [MDBlock]?
 }
 
 extension LabFeature {
@@ -39,7 +39,7 @@ extension LabFeature {
     func silences(_ call: CallModel) -> Bool { false }
     func order(_ calls: [CallModel]) -> [CallModel] { calls }
     func reword(_ call: CallModel, _ i: Int) -> Question? { nil }
-    func blocks(_ text: String, _ linkRoot: String?) -> [MDBlock]? { nil }
+    func blocks(_ text: String) -> [MDBlock]? { nil }
 
     static var on: Bool { Labs.shared.features.contains(String(describing: Self.self)) }
 }

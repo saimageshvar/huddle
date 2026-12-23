@@ -32,7 +32,6 @@ func testSideLabs() {
     expect(c.termFailed.contains("Redis"), "a failed lookup can be tried again")
     let chips = ["chips": [["label": "Go on", "say": "go"], ["label": "Pick", "tool": "select_options"]]]
     expect(replyChips(chips).map(\.id) == replyChips(chips).map(\.id), "chips keep their identity between redraws")
-    expect(EvidenceLinks.url("gui/App/Labs.swift", "3", root: FileManager.default.currentDirectoryPath) != nil, "a path from the repository's top links too")
 
     c.startBrief(); wait(0.3)
     expect(c.brief?.error != nil, "a failed read says so")
