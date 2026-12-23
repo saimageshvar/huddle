@@ -19,29 +19,58 @@ func splitReply(_ text: String) -> (body: String, block: [String: Any]?) {
 struct ReplyChip: Identifiable {
     let id: Int
     let label: String
-    var tool: String?
-    var args: [String: Any] = [:]
+    var steps: [(tool: String, args: [String: Any])] = []
     var say: String?
+}
+
+/// The changes a button makes. Older replies name one tool; a note tucked into a pick's arguments becomes its own step.
+private func chipSteps(_ c: [String: Any]) -> [(tool: String, args: [String: Any])] {
+    (c["actions"] as? [[String: Any]] ?? [c]).flatMap { a -> [(tool: String, args: [String: Any])] in
+        guard let name = a["tool"] as? String else { return [] }
+        let tool = name.replacingOccurrences(of: "mcp__huddle__", with: "")
+        var args = a["args"] as? [String: Any] ?? [:]
+        guard ["select_options", "set_other"].contains(tool), let note = args.removeValue(forKey: "note") as? String, !note.isEmpty else { return [(tool, args)] }
+        var n: [String: Any] = ["text": note]
+        n["q"] = args["q"]
+        return [(tool, args), ("set_note", n)]
+    }
+}
+
+/// True when the label offers a pick and a note but the steps leave one out.
+private func fallsShort(_ label: String, _ tools: [String]) -> Bool {
+    func says(_ p: String) -> Bool { label.range(of: "\\b(\(p))\\b", options: [.regularExpression, .caseInsensitive]) != nil }
+    guard says("select|pick|choose|go with"), says("notes?") else { return false }
+    return !tools.contains("set_note") || !tools.contains { $0 == "select_options" || $0 == "set_other" }
 }
 
 func replyChips(_ block: [String: Any]?) -> [ReplyChip] {
     ((block?["chips"] as? [[String: Any]]) ?? []).prefix(4).enumerated().compactMap { n, c in
         guard let l = c["label"] as? String, !l.isEmpty else { return nil }
         if let say = c["say"] as? String, !say.isEmpty { return ReplyChip(id: n, label: l, say: say) }
-        guard let t = c["tool"] as? String else { return nil }
-        return ReplyChip(id: n, label: l, tool: t, args: c["args"] as? [String: Any] ?? [:])
+        let steps = chipSteps(c)
+        if steps.isEmpty { return nil }
+        if fallsShort(l, steps.map(\.tool)) { return ReplyChip(id: n, label: l, say: l + ". Make both changes now.") }
+        return ReplyChip(id: n, label: l, steps: steps)
     }
 }
 
 extension CallModel {
     func runChip(_ qi: Int, _ c: ReplyChip) {
         if let say = c.say { sendChat(qi, say); return }
-        guard let t = c.tool else { return }
-        var a = c.args
-        if a["q"] == nil { a["q"] = qi + 1 }
         lastChatQ = qi
-        let r = perform(t, a)
-        if !r.ok { flash = r.text }
+        let had = Set(threads[qi].map(\.id))
+        for s in c.steps {
+            var a = s.args
+            if a["q"] == nil { a["q"] = qi + 1 }
+            if s.tool == "set_note", a["mode"] == nil { a["mode"] = "append" }
+            // A second press must not write the same note twice.
+            if a["mode"] as? String == "append", let t = a["text"] as? String, !t.isEmpty, q.indices.contains((a["q"] as? Int ?? 0) - 1), q[(a["q"] as! Int) - 1].note.contains(t) { continue }
+            let r = perform(s.tool, a)
+            if !r.ok { flash = r.text }
+        }
+        // One made-up turn for the button, so its changes share one Undo.
+        chipTurn -= 1
+        for k in threads[qi].indices where !had.contains(threads[qi][k].id) { threads[qi][k].action?.turn = chipTurn }
     }
 }
 

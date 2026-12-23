@@ -83,6 +83,7 @@ final class CallModel: ObservableObject, Identifiable {
     private var streamBuf: [Int: String] = [:]
     private var streamFlushQueued = false
     var lastChatQ = 0
+    var chipTurn = 0
     @Published var oneShots: [String: OneShot] = [:]
     var checkedSig: [Int: String] = [:]
     var labStates: [ObjectIdentifier: AnyObject] = [:]
