@@ -26,11 +26,11 @@ struct RulesSettings: View {
     @ObservedObject var labs = Labs.shared
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("My rules").font(.title2.weight(.semibold))
+            Text("My rules").type(.page)
             Text("Standing preferences the assistant applies to every question, one per line. The assistant can suggest new ones; each needs your OK. Used while \"Remember my rules\" is on in Labs" + (labs.enabled.contains(.prefMemory) ? "." : " (it is off now)."))
                 .foregroundColor(T.muted).fixedSize(horizontal: false, vertical: true)
-            TextEditor(text: $rules.text).font(.body).frame(minHeight: 280)
-                .padding(6).overlay(RoundedRectangle(cornerRadius: 8).stroke(T.border))
+            TextEditor(text: $rules.text).type(.body).scrollContentBackground(.hidden).frame(minHeight: 280)
+                .padding(.horizontal, 7).padding(.vertical, 9).background(RoundedRectangle(cornerRadius: 8).fill(T.fill)).accessibilityLabel("My rules")
         }
     }
 }
