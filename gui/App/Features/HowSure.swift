@@ -15,10 +15,7 @@ struct HowSure: LabFeature {
         guard r.kind == "answer" else { return r }
         var r = r
         for (i, level) in call.lab(Sureness.self).levels where call.answered(i) {
-            let q = call.request.questions[i].question
-            var a = r.annotations?[q] ?? [:]
-            a["notes"] = [a["notes"], level.line].compactMap { $0 }.joined(separator: "\n")
-            r.annotations = (r.annotations ?? [:]).merging([q: a]) { $1 }
+            r.addNote(level.line, to: call.request.questions[i].question)
         }
         return r
     }

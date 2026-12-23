@@ -3,7 +3,7 @@ import SwiftUI
 /// Puts a question aside until a time you choose; the agent keeps waiting.
 struct Snooze: LabFeature {
     let title = "Snooze"
-    let blurb = "Put a question aside for 15 minutes, an hour, or until the morning. It stops counting, nagging and blinking, then comes back like new. The agent simply keeps waiting."
+    let blurb = "Put a question aside for 15 minutes, an hour, or until the morning. It stops counting, nagging and blinking, then comes back like new. The agent keeps waiting; after an hour or more, your answer tells it how long, so it checks what changed."
     let group = LabGroup.inbox
 
     func silences(_ call: CallModel) -> Bool { call.lab(SnoozeState.self).until != nil }
@@ -18,7 +18,9 @@ struct Snooze: LabFeature {
     }
 
     func put(_ store: Store, _ c: CallModel, until: Date) {
-        c.lab(SnoozeState.self).until = until
+        let st = c.lab(SnoozeState.self)
+        st.until = until
+        st.since = st.since ?? Date()
         if store.selected == c.id, let next = store.ordered.first(where: { $0.live && !$0.silenced }) { store.selected = next.id }
         store.objectWillChange.send()
         store.onChange?()
@@ -34,6 +36,20 @@ struct Snooze: LabFeature {
         store.onArrival?()
     }
 
+    func amend(_ call: CallModel, _ r: Response) -> Response {
+        guard r.kind == "answer", let since = call.lab(SnoozeState.self).since, let line = Self.waited(Date().timeIntervalSince(since)),
+              let i = call.q.indices.first(where: { call.answered($0) }) else { return r }
+        var r = r
+        r.addNote(line, to: call.request.questions[i].question)
+        return r
+    }
+
+    static func waited(_ seconds: Double) -> String? {
+        let h = Int((seconds / 3600).rounded())
+        guard seconds >= 3600 else { return nil }
+        return "I put this question off for about \(h) hour\(h == 1 ? "" : "s"). Before you go on, check that what you based it on has not changed (branch, files, running jobs)."
+    }
+
     static func morning(_ now: Date = Date()) -> Date {
         Calendar.current.nextDate(after: now, matching: DateComponents(hour: 9, minute: 0), matchingPolicy: .nextTime) ?? now.addingTimeInterval(12 * 3600)
     }
@@ -47,7 +63,11 @@ struct Snooze: LabFeature {
     }
 }
 
-final class SnoozeState: LabState { @Published var until: Date? }
+final class SnoozeState: LabState {
+    @Published var until: Date?
+    /// When it was first put aside; kept after waking.
+    var since: Date?
+}
 
 struct SnoozeMenu: View {
     let store: Store
@@ -64,7 +84,9 @@ struct SnoozeMenu: View {
                 item("15 minutes", Date().addingTimeInterval(900))
                 item("1 hour", Date().addingTimeInterval(3600))
                 item("Until 9:00", Snooze.morning())
-            }.padding(8).frame(width: 190)
+                Text("The agent keeps waiting and does nothing until you answer. After an hour or more, your answer tells it how long.")
+                    .font(.caption).foregroundColor(T.muted).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 10).padding(.vertical, 6)
+            }.padding(8).frame(width: 230)
         }
     }
 

@@ -4,7 +4,7 @@ func testSnooze() {
     turnOn("Snooze")
     let f = labFeatures.first { $0.id == "Snooze" } as! Snooze
     let store = Store()
-    let (a, _) = openCall(store)
+    let (a, hook) = openCall(store)
     let (b, _) = openCall(store, makeRequest(session: "bbbb2222", title: "Checkout page"))
     var rang = 0
     store.onArrival = { rang += 1 }
@@ -21,4 +21,11 @@ func testSnooze() {
     expect(store.selected == b.id, "without taking the keys from the question you are on")
     let ten = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 23, hour: 1))!
     expect(Calendar.current.component(.day, from: Snooze.morning(ten)) == 23, "at 1:00, until 9:00 is this morning")
+    expect(received(hook) == nil, "the agent hears nothing while it waits")
+    expect(Snooze.waited(1200) == nil, "a short snooze is not worth a note")
+    a.select(0, 0); a.q[0].note = "Keep the API."
+    a.lab(SnoozeState.self).since = Date().addingTimeInterval(-9 * 3600)
+    store.respond(a, a.answerResponse())
+    let note = received(hook)?.annotations?[twoQuestions[0].question]?["notes"] ?? ""
+    expect(note.hasPrefix("Keep the API.\nI put this question off for about 9 hours."), "the answer says how long it waited, under your note: \(note)")
 }

@@ -30,3 +30,12 @@ extension CallModel {
     /// The answer as it would leave now, with what the labs add.
     func outgoing(_ r: Response) -> Response { Labs.shared.active.reduce(r) { $1.amend(self, $0) } }
 }
+
+extension Response {
+    /// Adds a line under whatever note the question already has.
+    mutating func addNote(_ line: String, to question: String) {
+        var a = annotations?[question] ?? [:]
+        a["notes"] = [a["notes"], line].compactMap { $0 }.joined(separator: "\n")
+        annotations = (annotations ?? [:]).merging([question: a]) { $1 }
+    }
+}
