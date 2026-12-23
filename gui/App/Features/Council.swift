@@ -3,7 +3,7 @@ import SwiftUI
 /// Three independent reviewers with different priorities vote on the options at the same time.
 struct Council: LabFeature {
     let title = "Ask the council"
-    let blurb = "Three reviewers who care about different things (keeping it simple, what could break, the person using it) vote separately. Their votes show on the options, with each one's reason."
+    let blurb = "Three reviewers vote separately: a maintainer who lives with the code, a skeptic who looks for how each option fails, and a goal keeper who holds it to what you asked for. Their votes show on the options, with each one's reason."
     let group = LabGroup.decide
     let usesTokens = true
 
@@ -19,12 +19,15 @@ struct Council: LabFeature {
     func chatContext(_ call: CallModel, _ i: Int) -> String { call.lab(CouncilVotes.self).takeForChat(call, i) }
 }
 
-struct Councillor { let name: String; let icon: String; let brief: String }
+struct Councillor { let name: String; let icon: String; let role: String; let brief: String }
 
 let councillors = [
-    Councillor(name: "Simplicity", icon: "leaf", brief: "You maintain this code for years. You favour the least code, the fewest moving parts, and what is easy to undo."),
-    Councillor(name: "Safety", icon: "shield", brief: "You get paged when it breaks. You look for data loss, silent failure, security holes and the case nobody mentioned."),
-    Councillor(name: "People", icon: "person", brief: "You speak for whoever uses the result. You care about what they notice, how soon they get it, and whether it solves their actual problem."),
+    Councillor(name: "Maintainer", icon: "wrench.and.screwdriver", role: "lives with this code for years",
+               brief: "You own this codebase and will still be changing it in two years. First look at how the code already solves similar problems. Vote for what fits those patterns with the fewest new parts and is cheapest to change later."),
+    Councillor(name: "Skeptic", icon: "exclamationmark.shield", role: "looks for how each option fails",
+               brief: "You assume every option is wrong until shown otherwise, the recommended one included. First work out how each one fails: lost data, silent errors, security holes, load, or a claim in the question that the code does not support. Vote for the option whose worst case is easiest to live with."),
+    Councillor(name: "Goal keeper", icon: "target", role: "holds it to what you asked for",
+               brief: "You speak for what the user set out to do and the people who will use the result. First search the transcript for what the user asked for and the limits they set. Vote for the option that gets them that result soonest, and call out work nobody asked for."),
 ]
 
 struct CouncilVote { var picks: [Int]; var reason: String; var worry: String }
@@ -85,7 +88,7 @@ struct CouncilButton: View {
     let i: Int
     var body: some View {
         LabButton(title: st.votes[i]?.isEmpty == false ? "Vote again" : "Ask the council", icon: "person.3", active: st.asked.contains(i)) { animate { st.ask(call, i) } }
-            .disabled(st.busy(i)).help("Three separate reviewers vote on the options")
+            .disabled(st.busy(i)).help("A maintainer, a skeptic and a goal keeper vote separately on the options")
     }
 }
 
@@ -120,11 +123,12 @@ struct CouncilCard: View {
                         Image(systemName: councillors[k].icon).foregroundColor(T.accent).frame(width: 18)
                         if let v = st.votes[i]?[k] {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(councillors[k].name + ": " + (v.picks.isEmpty ? "none of these" : v.picks.map { "\($0 + 1)" }.joined(separator: ", "))).fontWeight(.medium)
-                                Text(v.reason).font(.callout).foregroundColor(T.muted)
+                                Text(councillors[k].name + " picks " + (v.picks.isEmpty ? "none of these" : v.picks.map { "\($0 + 1). \(cleanLabel(call.request.questions[i].options[$0].label).0)" }.joined(separator: ", "))).fontWeight(.medium)
+                                Text(councillors[k].role.prefix(1).uppercased() + councillors[k].role.dropFirst()).font(.caption).foregroundColor(T.muted)
+                                Text(v.reason).font(.callout)
                                 if !v.worry.isEmpty { Text("Would change my mind: " + v.worry).font(.caption).foregroundColor(T.muted) }
                             }.fixedSize(horizontal: false, vertical: true)
-                        } else if st.busy(i) { Text(councillors[k].name).fontWeight(.medium); ProgressView().controlSize(.mini) }
+                        } else if st.busy(i) { Text(councillors[k].name).fontWeight(.medium); Text(councillors[k].role).foregroundColor(T.muted); ProgressView().controlSize(.mini) }
                         else { Text(councillors[k].name + " did not answer").foregroundColor(T.muted) }
                     }
                 }
