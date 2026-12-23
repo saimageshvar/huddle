@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Experimental side-pane features, each behind its own switch in Settings › Labs. All start off.
 enum Lab: String, CaseIterable, Identifiable {
-    case intentChat, pushback, arrivalBrief, chips, noteCheck, ghostNote, crossQuestion, confidence, checkClaim
+    case intentChat, pushback, arrivalBrief, chips, ghostNote, crossQuestion, confidence, checkClaim
     case prefMemory, compare, storySoFar, precedent, autoModel, optionBut, evidenceLinks, termLookup, slashPalette, bulkAnswers
 
     var id: String { rawValue }
@@ -14,7 +14,6 @@ enum Lab: String, CaseIterable, Identifiable {
         case .pushback: return "Push back on my answer"
         case .arrivalBrief: return "You should know"
         case .chips: return "Suggested actions"
-        case .noteCheck: return "Note check before sending"
         case .ghostNote: return "Live suggested note"
         case .crossQuestion: return "Cross-question checks"
         case .confidence: return "Confidence and dissent"
@@ -38,7 +37,6 @@ enum Lab: String, CaseIterable, Identifiable {
         case .pushback: return "When you pick or write a note, a quick check warns you if it contradicts the discussion or the code, with a one-click fix."
         case .arrivalBrief: return "When a question opens, a short card lists what the agent glossed over and the hidden costs of each option."
         case .chips: return "Each reply ends with buttons for the likely next steps, like picking an option or adding a caveat to the note."
-        case .noteCheck: return "Opening Review checks your notes for vagueness or contradictions, with a rewrite you can apply."
         case .ghostNote: return "After each reply, a suggested note appears greyed out in the note box. Accept it with one click."
         case .crossQuestion: return "Warns when one answer conflicts with another question, or when you already answered it in a chat."
         case .confidence: return "Recommendations show the assistant's own confidence and the strongest case against them."
@@ -58,7 +56,7 @@ enum Lab: String, CaseIterable, Identifiable {
 
     var usesTokens: Bool {
         switch self {
-        case .pushback, .arrivalBrief, .noteCheck, .ghostNote, .storySoFar, .termLookup: return true
+        case .pushback, .arrivalBrief, .ghostNote, .storySoFar, .termLookup: return true
         default: return false
         }
     }

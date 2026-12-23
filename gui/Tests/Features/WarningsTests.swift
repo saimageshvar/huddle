@@ -2,7 +2,7 @@ import SwiftUI
 
 func testWarnings() {
     turnOn()
-    for l in [Lab.pushback, .crossQuestion, .noteCheck] { Labs.shared.set(l, true) }
+    for l in [Lab.pushback, .crossQuestion] { Labs.shared.set(l, true) }
     defer { Labs.shared.allOff() }
     let store = Store()
     let (c, _) = openCall(store)
@@ -61,7 +61,7 @@ func testWarnings() {
     d.scheduleChecks(); wait(0.2); let m = asked
     d.scheduleChecks(); wait(0.2)
     expect(m > n - 1 && asked == m, "an unchanged answer is not checked twice")
-    Labs.shared.set(.pushback, false); Labs.shared.set(.crossQuestion, false); Labs.shared.set(.noteCheck, false)
+    Labs.shared.set(.pushback, false); Labs.shared.set(.crossQuestion, false)
     expect(c.visibleWarnings.isEmpty, "switching the labs off clears their warnings")
 }
 

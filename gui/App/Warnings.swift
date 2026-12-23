@@ -87,7 +87,7 @@ extension CallModel {
     /// Warnings that still describe the answers as they are now, from checks that are switched on.
     var visibleWarnings: [SourcedWarning] {
         warnings.filter { w in
-            (w.source == "notecheck" ? Labs.on(.noteCheck) : Labs.on(.pushback) || Labs.on(.crossQuestion))
+            (Labs.on(.pushback) || Labs.on(.crossQuestion))
                 && w.basis.allSatisfy { answerSignature($0.key) == $0.value }
                 && !(waved[w.w.q] ?? []).contains { $0.answer == answerSignature(w.w.q) && sameWarning($0.w, w.w) }
         }
@@ -101,7 +101,6 @@ extension CallModel {
     }
 
     func scheduleChecks() {
-        if tab == q.count { checkNotes() }
         warnings.removeAll { w in !w.basis.allSatisfy { answerSignature($0.key) == $0.value } }
         guard live, Labs.on(.pushback) || Labs.on(.crossQuestion) else { return }
         for k in q.indices {
@@ -147,7 +146,7 @@ extension CallModel {
                 guard self.checkedSig[qi] == sig else { return }
                 withAnimation(Motion.quick) { 
                     // A newer look at this question replaces what older checks of the others said about it.
-                    self.warnings = self.warnings.filter { $0.source == "notecheck" || $0.source != "check\(qi)" && $0.w.q != qi && !$0.w.also.contains(qi) }
+                    self.warnings = self.warnings.filter { $0.source != "check\(qi)" && $0.w.q != qi && !$0.w.also.contains(qi) }
                         + self.sourced(found, "check\(qi)", qi, at)
                 }
             }

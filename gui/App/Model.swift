@@ -93,7 +93,6 @@ final class CallModel: ObservableObject, Identifiable {
     @Published var cost: Double = 0
     @Published var brief: CallBrief?
     var briefSent = false
-    var noteCheckSig = ""
     var precedentCache: [Int: [Precedent]] = [:]
     var precedentSent = Set<Int>()
     @Published var modelOverride: String?
