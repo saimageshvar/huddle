@@ -33,9 +33,6 @@ func testSideLabs() {
     d.fillRecommended()
     expect(d.q[0].picked == [0] && d.q[1].picked == [0, 1], "every recommended choice on a choose-any question")
     expect(d.threads[1].contains { $0.action != nil }, "with the Undo in that question's chat")
-    store.respond(d, d.answerResponse())
-    let p = Precedents.matches(qs[0])
-    expect(p.first?.answer == "Redis", "the same question asked again shows last time's answer: \(p.map(\.answer))")
 
     expect(Terms.find(Question(question: "Fix AP-123 with UTF-8 or SHA-256?", header: nil, multiSelect: nil, options: [])) == ["AP-123"], "UTF-8 is not a ticket")
     c.explain("Redis"); wait(0.2)

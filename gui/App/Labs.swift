@@ -3,7 +3,7 @@ import SwiftUI
 /// Experimental side-pane features, each behind its own switch in Settings › Labs. All start off.
 enum Lab: String, CaseIterable, Identifiable {
     case intentChat, pushback, arrivalBrief, chips, ghostNote, crossQuestion, confidence, checkClaim
-    case prefMemory, compare, storySoFar, precedent, autoModel, optionBut, evidenceLinks, termLookup, slashPalette, bulkAnswers
+    case prefMemory, compare, storySoFar, autoModel, optionBut, evidenceLinks, termLookup, slashPalette, bulkAnswers
 
     var id: String { rawValue }
     var key: String { "lab." + rawValue }
@@ -21,7 +21,6 @@ enum Lab: String, CaseIterable, Identifiable {
         case .prefMemory: return "Remember my rules"
         case .compare: return "Compare options"
         case .storySoFar: return "Story so far"
-        case .precedent: return "Precedent"
         case .autoModel: return "Auto model and cost"
         case .optionBut: return "Option, but…"
         case .evidenceLinks: return "Evidence links"
@@ -44,7 +43,6 @@ enum Lab: String, CaseIterable, Identifiable {
         case .prefMemory: return "Keeps your standing rules (like \"classic is the reference\") and applies them to every question. New rules need your OK."
         case .compare: return "A Compare button asks for a side-by-side table of the options."
         case .storySoFar: return "A three-line header on what the agent was doing and what led to this question."
-        case .precedent: return "Shows how you answered similar questions before. Runs locally, no model call."
         case .autoModel: return "Picks Haiku, Sonnet or Opus per question by how hard it looks, and shows what each chat cost."
         case .optionBut: return "A \"…but\" button on each option starts a Something else answer from it."
         case .evidenceLinks: return "File paths and file:line references in replies open in your editor."

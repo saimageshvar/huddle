@@ -286,7 +286,6 @@ struct QuestionView: View {
                     OtherCard(call: call, i: i)
                     LabToolRow(call: call, i: i)
                     Slot(.answers(call, i))
-                    PrecedentCard(call: call, i: i)
                     WarningList(call: call, i: i)
                     GhostNoteView(call: call, i: i)
                     NoteBox(call: call, i: i)

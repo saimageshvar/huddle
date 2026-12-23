@@ -38,7 +38,6 @@ func testLayout() {
     fits("terms", narrow, TermChips(call: c, i: 0))
     fits("warnings", narrow, WarningList(call: c, i: 0))
     fits("suggested note", narrow, GhostNoteView(call: c, i: 0))
-    fits("last time", narrow, PrecedentCard(call: c, i: 0))
     fits("note", narrow, NoteBox(call: c, i: 0))
     let chat = LayoutState.chatMin - 32
     fits("you should know", chat, BriefCard(call: c, i: 0))
@@ -77,8 +76,6 @@ func busyCall(_ store: Store) -> CallModel {
         Question(question: "Which checks run before merge?", header: "Checks", multiSelect: true, options: [option("Lint"), option("Unit tests"), option("Browser tests")]),
         Question(question: "When do we ship it?", header: "Release", multiSelect: false, options: [option("This week"), option("Next release")]),
     ]
-    let past: [String: Any] = ["time": 1_790_000_000.0, "repo": "accounts-service", "question": "Where should `SessionStore` keep sessions?", "options": ["Move sessions to the shared Redis cluster", "Signed cookies"], "answer": "Move sessions to the shared Redis cluster", "note": "Reuse the cluster the job queue already has."]
-    try? ((try? JSONSerialization.data(withJSONObject: past)).map { String(decoding: $0, as: UTF8.self) } ?? "").write(toFile: Precedents.path, atomically: true, encoding: .utf8)
     _ = openCall(store, makeRequest(qs, title: "Keep people signed in across every deploy and restart", branch: "feature/AP-51234-session-store-survives-deploys"))
     let c = store.calls.last!
     c.select(0, 0)

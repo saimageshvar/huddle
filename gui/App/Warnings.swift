@@ -194,7 +194,8 @@ extension CallModel {
     private func sameWarning(_ a: AnswerWarning, _ b: AnswerWarning) -> Bool {
         let qa = plainText(a.quote), qb = plainText(b.quote)
         if !qa.isEmpty, !qb.isEmpty, qa.contains(qb) || qb.contains(qa) { return true }
-        let wa = Precedents.words(a.text), wb = Precedents.words(b.text)
+        func words(_ s: String) -> Set<String> { Set(s.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { $0.count > 3 }) }
+        let wa = words(a.text), wb = words(b.text)
         return Double(wa.intersection(wb).count) / Double(max(1, wa.union(wb).count)) >= 0.5
     }
 
