@@ -219,19 +219,10 @@ struct WarningList: View {
         if !ws.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(ws) { s in
-                    HStack(alignment: .top, spacing: 10) {
-                        Image(systemName: "exclamationmark.triangle.fill").foregroundColor(T.note)
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(inlineMarkdown(s.w.text)).fixedSize(horizontal: false, vertical: true)
-                            if let l = s.w.fixLabel, call.live { LinkButton(title: l) { animate { call.applyWarning(s.id) } } }
-                        }
-                        Spacer(minLength: 8)
-                        Button { call.dismissWarning(s.id) } label: { Image(systemName: "xmark").font(.caption) }.buttonStyle(.plain).pointer().help("Dismiss")
-                    }
-                    .padding(10)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(T.note.opacity(0.10)))
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(T.note.opacity(0.45)))
-                    .transition(.opacity)
+                    Callout(tint: .orange, icon: "exclamationmark.triangle", actionTitle: call.live ? s.w.fixLabel : nil,
+                            action: { animate { call.applyWarning(s.id) } }, onClose: { call.dismissWarning(s.id) }) {
+                        Text(inlineMarkdown(s.w.text))
+                    }.transition(.opacity)
                 }
             }
         }

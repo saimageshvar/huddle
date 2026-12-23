@@ -7,7 +7,7 @@ struct HowSure: LabFeature {
     let group = LabGroup.decide
 
     func view(_ slot: LabSlot) -> AnyView? {
-        guard case .answers(let c, let i) = slot else { return nil }
+        guard case .note(let c, let i) = slot else { return nil }
         return AnyView(SurePicker(call: c, st: c.lab(Sureness.self), i: i))
     }
 
@@ -45,15 +45,27 @@ struct SurePicker: View {
     @ObservedObject var call: CallModel
     @ObservedObject var st: Sureness
     let i: Int
+    @Environment(\.iconsOnly) private var iconsOnly
     var body: some View {
         if call.answered(i) {
-            FlowRow(spacing: 6) {
-                Text("How sure are you?").font(.callout).foregroundColor(T.muted).padding(.vertical, 5)
+            let level = st.levels[i]
+            Menu {
                 ForEach(Sureness.Level.allCases, id: \.self) { l in
-                    LabButton(title: l.rawValue, icon: l.icon, active: st.levels[i] == l) { animate { st.levels[i] = st.levels[i] == l ? nil : l } }
+                    Toggle(l.rawValue, isOn: Binding(get: { level == l }, set: { on in animate { st.levels[i] = on ? l : nil } }))
                         .help("The agent will read: “\(l.line)”")
                 }
-            }.transition(.opacity)
+                if level != nil { Button("Clear") { animate { st.levels[i] = nil } } }
+            } label: {
+                HStack(spacing: 5) {
+                    if iconsOnly { Image(systemName: level?.icon ?? "questionmark.circle").font(.system(size: 13, weight: .medium)) }
+                    else { Text(level?.rawValue ?? "How sure?"); Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)) }
+                }.font(.system(size: 12, weight: .medium)).foregroundColor(T.muted).lineLimit(1)
+                    .padding(.horizontal, 6).frame(height: 26).contentShape(Rectangle()).hoverTint(6)
+            }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().pointer()
+            .help(level.map { "How sure are you? \($0.rawValue). The agent will read: “\($0.line)”" } ?? "How sure are you? The agent is told how firm this answer is.")
+            .accessibilityLabel("How sure are you?").accessibilityValue(level?.rawValue ?? "not set")
+            .transition(.opacity)
         }
     }
 }

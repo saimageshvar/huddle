@@ -99,13 +99,14 @@ struct CouncilMarks: View {
     var body: some View {
         let who = councillors.indices.filter { st.votes[i]?[$0]?.picks.contains(oi) == true }
         if !who.isEmpty {
-            HStack(spacing: 6) {
+            HStack(spacing: 4) {
                 ForEach(who, id: \.self) { k in
-                    HStack(spacing: 3) { Image(systemName: councillors[k].icon); Text(councillors[k].name) }
-                        .font(.caption.weight(.medium)).foregroundColor(T.accent).padding(.horizontal, 7).padding(.vertical, 2)
-                        .background(Capsule().fill(T.accent.opacity(0.12)))
+                    Image(systemName: councillors[k].icon).font(.system(size: 10, weight: .semibold)).foregroundColor(Tint.gray.fg)
+                        .frame(width: 20, height: 20).background(Circle().fill(Tint.gray.bg))
+                        .help("\(councillors[k].name) picks this: \(st.votes[i]?[k]?.reason ?? "")")
+                        .accessibilityElement().accessibilityLabel("\(councillors[k].name) picks this")
                 }
-            }.padding(.top, 3).transition(.opacity)
+            }.transition(.opacity)
         }
     }
 }

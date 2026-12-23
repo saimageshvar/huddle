@@ -76,7 +76,7 @@ struct SnoozeMenu: View {
     let feature: Snooze
     @StateObject private var open = Flag()
     var body: some View {
-        LabButton(title: st.until == nil ? "Snooze" : "Wake", icon: st.until == nil ? "moon.zzz" : "sun.max") {
+        HeaderButton(title: st.until == nil ? "Snooze" : "Wake", icon: st.until == nil ? "moon" : "sun.max") {
             if st.until != nil { feature.wake(store, call, loud: false) } else { open.on = true }
         }
         .popover(isPresented: Binding(get: { open.on }, set: { open.on = $0 }), arrowEdge: .bottom) {

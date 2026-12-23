@@ -37,12 +37,9 @@ struct VerifyOptionButton: View {
     let oi: Int
     var body: some View {
         if labs.enabled.contains(.checkClaim) && call.live {
-            Button { call.verifyOption(i, oi) } label: {
-                HStack(spacing: 4) { Image(systemName: "magnifyingglass"); Text("Fact-check") }
-                    .font(.caption.weight(.bold)).foregroundColor(T.accent).padding(.horizontal, 6).padding(.vertical, 3)
-                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(T.accent.opacity(0.7))).hoverTint(6).fixedSize()
-            }.buttonStyle(.plain).pointer().disabled(call.chatBusy)
-            .help("Fact-check: the assistant checks this option's claims against the code and transcript")
+            LinkButton(title: "Fact-check") { call.verifyOption(i, oi) }.fixedSize()
+                .disabled(call.chatBusy).opacity(call.chatBusy ? 0.45 : 1)
+                .help("Fact-check: the assistant checks this option's claims against the code and transcript")
         }
     }
 }

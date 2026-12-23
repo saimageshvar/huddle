@@ -1,22 +1,21 @@
 import SwiftUI
 
-/// Add note on an option brings the note box into view.
+/// The note is in view without scrolling, even in the smallest pane, and takes the caret.
 func testNote() {
     let store = Store()
     let (c, _) = openCall(store)
     c.select(0, 0)
-    let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 320), styleMask: [.borderless], backing: .buffered, defer: false)
+    let size = CGSize(width: 320, height: 460)
+    let w = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
     w.isReleasedWhenClosed = false
-    let h = NSHostingView(rootView: QuestionView(call: c, i: 0).frame(width: 420, height: 320))
+    let h = NSHostingView(rootView: QuestionColumn(store: store, call: c, i: 0, width: size.width).frame(width: size.width, height: size.height))
     w.contentView = h
     wait(0.4)
-    func scroller(_ v: NSView) -> NSScrollView? { (v as? NSScrollView).flatMap { $0.documentView is NSTextView ? nil : $0 } ?? v.subviews.lazy.compactMap(scroller).first }
-    guard let s = scroller(h) else { expect(false, "the question scrolls"); return }
-    let before = s.documentVisibleRect.origin.y
-    expect(s.documentVisibleRect.maxY < s.documentView!.frame.height - 40, "the note starts out of sight")
-    c.openNote(0); wait(0.8)
-    guard let f = AppDelegate.field("q0.note", in: h) else { expect(false, "the note box is there"); return }
-    let r = f.convert(f.bounds, to: s.documentView)
-    expect(s.documentVisibleRect.origin.y > before && s.documentVisibleRect.intersects(r) && s.documentVisibleRect.maxY >= r.maxY - 1, "Add note scrolls to the box")
+    c.openNote(0); wait(0.3)
+    guard let f = AppDelegate.field("q0.note", in: h) else { expect(false, "the note is there"); return }
+    let r = f.convert(f.bounds, to: h)
+    expect(h.bounds.contains(r) && f.visibleRect.height >= f.bounds.height - 1, "the whole note is in view: \(r)")
+    expect(r.width >= 100, "with room to type: \(Int(r.width))")
+    expect(w.makeFirstResponder(f) && w.firstResponder === f, "and takes the caret")
     w.contentView = nil
 }

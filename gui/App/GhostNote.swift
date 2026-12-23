@@ -25,19 +25,27 @@ struct GhostNoteView: View {
     let i: Int
     var body: some View {
         if labs.enabled.contains(.ghostNote), let g = call.ghostNote(i) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
-                    Image(systemName: "sparkles")
-                    Text("Suggested note").fontWeight(.semibold)
-                    Spacer()
-                    LinkButton(title: call.q[i].note.isEmpty ? "Use it" : "Add to note") { animate { call.acceptGhost(i, g) } }
-                    LinkButton(title: "Dismiss") { animate { call.ghostDismissed[i] = g } }
-                }.foregroundColor(T.muted)
-                Text(g).foregroundColor(T.muted).italic().fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .top, spacing: 11) {
+                Image(systemName: "sparkle").font(.system(size: 13, weight: .medium)).foregroundColor(T.ai).frame(width: 16, height: 18)
+                VStack(alignment: .leading, spacing: 3) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 12) { title.fixedSize(); Spacer(minLength: 0); links(g) }
+                        VStack(alignment: .leading, spacing: 3) { title; links(g) }
+                    }
+                    Text(g).type(.body).foregroundColor(T.muted).fixedSize(horizontal: false, vertical: true)
+                }.frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(10)
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(T.border, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+            .padding(.horizontal, 12).padding(.vertical, 4)
             .transition(.opacity)
+        }
+    }
+
+    var title: some View { Text("Suggested note").font(.system(size: 12, weight: .medium)).foregroundColor(T.muted) }
+
+    func links(_ g: String) -> some View {
+        HStack(spacing: 12) {
+            LinkButton(title: call.q[i].note.isEmpty ? "Use it" : "Add to note") { animate { call.acceptGhost(i, g) } }.fixedSize()
+            LinkButton(title: "Not now") { animate { call.ghostDismissed[i] = g } }.fixedSize()
         }
     }
 }
