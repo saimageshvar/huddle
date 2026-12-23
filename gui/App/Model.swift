@@ -71,6 +71,7 @@ final class CallModel: ObservableObject, Identifiable {
     @Published var kbFocus: [Int: Int] = [:]
     @Published var noteOpen: Set<Int> = []
     @Published var noteCue: [Int: Int] = [:]
+    @Published var noteJump: [Int: Int] = [:]
     @Published var waitingOn: [Int: String] = [:]
     var keyHandlers: [Int: (String) -> Bool] = [:]
     @Published var bigImage: String?
@@ -280,6 +281,13 @@ final class CallModel: ObservableObject, Identifiable {
         withAnimation(Motion.quick) { _ = noteOpen.insert(qi) }
         noteCue[qi, default: 0] += 1
         if LayoutState.shared.questionCollapsed || tab != qi && !single { flash = message }
+    }
+
+    /// The user asked to write the note: open it, bring it into view and put the caret in it.
+    func openNote(_ qi: Int) {
+        withAnimation(Motion.quick) { _ = noteOpen.insert(qi) }
+        noteJump[qi, default: 0] += 1
+        focusField("q\(qi).note")
     }
 
     func noteTyped(_ qi: Int) { q[qi].noteEdited = true; q[qi].drafted = false }

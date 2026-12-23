@@ -263,6 +263,7 @@ struct QuestionView: View {
 
     var body: some View {
         GeometryReader { geo in
+            ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     if caption {
@@ -287,8 +288,13 @@ struct QuestionView: View {
                     Slot(.answers(call, i))
                     WarningList(call: call, i: i)
                     GhostNoteView(call: call, i: i)
-                    NoteBox(call: call, i: i)
+                    NoteBox(call: call, i: i).id("note")
                 }.padding(20).frame(maxWidth: 720).frame(maxWidth: .infinity)
+            }
+            .onChange(of: call.noteJump[i]) { _ in
+                // After the box has opened, so its full height is what comes into view.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { withAnimation(Motion.quick) { proxy.scrollTo("note", anchor: .bottom) } }
+            }
             }
         }
         .onAppear { call.keyHandlers[i] = handleKey }
@@ -469,10 +475,7 @@ struct OptionCard: View {
     }
 
     @ViewBuilder var answerButtons: some View {
-        Button {
-            withAnimation(Motion.quick) { _ = call.noteOpen.insert(i) }
-            focusField("q\(i).note")
-        } label: {
+        Button { call.openNote(i) } label: {
             HStack(spacing: 4) { Image(systemName: "square.and.pencil"); Text(call.q[i].note.isEmpty ? "Add note" : "Edit note") }
                 .font(.callout).padding(.horizontal, 10).padding(.vertical, 4)
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(T.border)).hoverTint(6)
@@ -553,7 +556,7 @@ struct NoteBox: View {
         let st = call.q[i]
         if st.note.isEmpty && !st.drafting && st.draftStatus == nil && !call.noteOpen.contains(i) {
             HStack(spacing: 10) {
-                Button { withAnimation(Motion.quick) { _ = call.noteOpen.insert(i) }; focusField("q\(i).note") } label: {
+                Button { call.openNote(i) } label: {
                     HStack(spacing: 6) { Image(systemName: "plus"); Text("Note for the agent") }
                 }.buttonStyle(.plain).pointer().foregroundColor(T.muted).disabled(!call.live)
                 Text("·").foregroundColor(T.muted)

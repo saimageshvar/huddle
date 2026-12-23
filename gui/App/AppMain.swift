@@ -70,9 +70,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         }
         switch ch {
         case "n":
-            call.noteOpen.insert(t)
             reveal(questionPane: true, call)
-            focusField("q\(t).note")
+            call.openNote(t)
             return true
         case "c":
             reveal(questionPane: false, call)
