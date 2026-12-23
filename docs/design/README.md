@@ -37,7 +37,6 @@ The pictures here are the target. They are drawn at 1180 x 760 (`s2` at 1000 x 5
 - `App/Theme.swift`: colours `T`, pale fills with their text `Tint`, text sizes `.type(.body)`, `.floating()` for shadows.
 - `App/Parts.swift`: `Tag`, `PrimaryButton`, `OutlineButton` (grey fill), `TextButton`, `LinkButton`, `ToolButton`, `IconButton`, `Callout`, `Disclosure`, `Marker`, `Segments`, `SmallSwitch`, `Toast`.
 - `App/Peek.swift`: `call.openPeek(i, "LabId")` opens a lab's `.peek` view beside the question, or in the middle with `centre: true`.
-- `T.border`, `T.faint`, `T.note` and `T.inkText` are old names. Replace them as you touch a view.
 
 ## Checking
 

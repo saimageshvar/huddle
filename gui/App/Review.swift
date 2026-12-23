@@ -44,11 +44,6 @@ struct ReviewTable: View {
     }
 }
 
-/// The line between table rows; the only line in the design.
-struct Hairline: View {
-    var body: some View { Rectangle().fill(T.line).frame(height: 1) }
-}
-
 struct ReviewRow: View {
     @ObservedObject var call: CallModel
     let i: Int

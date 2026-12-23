@@ -105,9 +105,9 @@ struct CentrePeek: View {
     @ObservedObject var call: CallModel
     @ObservedObject var peek: PeekState
     @ObservedObject var labs = Labs.shared
-    let i: Int
-    init(call: CallModel, i: Int) { self.call = call; self.i = i; peek = call.peek }
+    init(call: CallModel) { self.call = call; peek = call.peek }
     var body: some View {
+        let i = call.tab
         if let id = peek.centre[i], let v = peekView(call, i, id) {
             CentreFrame(title: labs.active.first { $0.id == id }?.peekTitle ?? "", onClose: { withAnimation(Motion.quick) { peek.centre[i] = nil } }) { v }
                 .transition(.opacity)
@@ -122,10 +122,6 @@ struct PeekTitle: View {
     var body: some View {
         Text(text).type(.peek).foregroundColor(T.ink).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
     }
-}
-
-struct Hairline: View {
-    var body: some View { Rectangle().fill(T.line).frame(height: 1) }
 }
 
 /// What went wrong, or that nothing turned up, with a way to look again.

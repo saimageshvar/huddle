@@ -228,3 +228,8 @@ struct Chip: View {
     let text: String
     var body: some View { Tag(text: text) }
 }
+
+/// The line between table rows; the only line in the design.
+struct Hairline: View {
+    var body: some View { Rectangle().fill(T.line).frame(height: 1) }
+}

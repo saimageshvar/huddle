@@ -43,12 +43,6 @@ enum T {
     static let toast = color(0x2c2c2b, 0xf0efed)
     static let onToast = color(0xffffff, 0x191919)
     static let dim = Color(nsColor: dynamicColor(light: NSColor(srgbRed: 0.08, green: 0.08, blue: 0.07, alpha: 0.34), dark: NSColor(white: 0, alpha: 0.55)))
-
-    // Names from before the Notion look; they go once nothing uses them.
-    static let border = line
-    static let faint = side
-    static let note = warn
-    static let inkText = onAccent
 }
 
 /// A pale fill and the text colour that reads on it.

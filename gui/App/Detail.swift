@@ -10,7 +10,6 @@ struct DetailView: View {
     var body: some View {
         ZStack {
             if !inQuestion { review } else if layout.zoomed { zoomBody } else { SplitPane(store: store, call: call, i: call.tab) }
-            if inQuestion { CentrePeek(call: call, i: call.tab).id(call.tab) }
             if let big = call.bigImage, let img = NSImage(contentsOfFile: big) {
                 ZStack {
                     T.dim.onTapGesture { call.bigImage = nil }

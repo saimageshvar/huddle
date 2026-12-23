@@ -9,7 +9,10 @@ struct RootView: View {
                 if layout.agentsOpen { Sidebar(store: store).frame(width: Sidebar.width) } else { Rail(store: store) }
                 if let c = store.current { DetailView(store: store, call: c).id(c.id) } else { NothingWaiting() }
             }
-            if let c = store.current { SendBackLayer(store: store, call: c) }
+            if let c = store.current {
+                CentrePeek(call: c).id(c.id)
+                SendBackLayer(store: store, call: c)
+            }
         }.background(T.page).type(.body).foregroundColor(T.ink)
     }
 }
