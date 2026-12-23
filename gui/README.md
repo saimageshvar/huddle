@@ -19,16 +19,15 @@ No SwiftUI `@State` (the Command Line Tools lack the macro plugin): state lives 
 ## Settings and Labs
 
 Settings (⌘, or the menu-bar menu) has General (assistant model and effort, editor link), My rules,
-and Labs: 28 experimental features, each off until you switch it on. Nothing needs a
+and Labs: 27 experimental features, each off until you switch it on. Nothing needs a
 restart: interface flags apply at once, flags that change the assistant's behaviour reach it as a
 `<huddle_labs>` block on your next chat message (a resumed session keeps its first system prompt),
 and background ones start or stop with the switch.
 
-Background checks (push back, you should know, story so far, note check, explain terms,
-follow-through) run as one-shot `claude -p` calls outside the chat session: no MCP servers, no
+Background checks (push back, you should know, story so far, note check, explain terms) run as one-shot `claude -p` calls outside the chat session: no MCP servers, no
 saved session, structured output, Haiku unless noted. They never add to the chat's history.
 
-These 20 are built into the side chat:
+These 19 are built into the side chat:
 
 | Lab | What it does | Model calls |
 |---|---|---|
@@ -36,7 +35,6 @@ These 20 are built into the side chat:
 | Push back on my answer | Checks a pick or note 3 s after it changes; warning + one-click fix | Haiku, per change |
 | You should know | Easy-to-miss points when a question opens; short, low-stakes sets skip it (Check anyway) | Sonnet, once per call |
 | Suggested actions | Buttons under the newest reply, from a hidden ```huddle block | in chat |
-| Follow-through watch | Checks the agent's next turns against your answers; sidebar + menu-bar count | Haiku, up to 2 |
 | Note check before sending | Vague or contradicting notes on Review, with a rewrite | Haiku, on Review |
 | Live suggested note | The newest reply's Note: section, offered in grey | none extra |
 | Cross-question checks | Conflicts between answers; tab warning | Haiku (shares push back) |

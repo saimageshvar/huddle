@@ -3,7 +3,7 @@ import SwiftUI
 /// The labs that came before App/Features.
 func testSideLabs() {
     turnOn()
-    for l in Lab.allCases where l != .followThrough { Labs.shared.set(l, true) }
+    for l in Lab.allCases { Labs.shared.set(l, true) }
     OneShot.fake = { _ in nil }
     let store = Store()
     let (c, _) = openCall(store)
@@ -49,13 +49,5 @@ func testSideLabs() {
     OneShot.fake = { _ in ["points": [["q": 0, "text": "Redis is already running."]], "story": "Line"] }
     c.startBrief(force: true); wait(0.4)
     expect(c.brief?.points.count == 1 && c.brief?.error == nil, "and can be tried again")
-
-    Labs.shared.set(.followThrough, true)
-    let t = huddleHome + "/t.jsonl"
-    try? "x".write(toFile: t, atomically: true, encoding: .utf8)
-    for _ in 0..<2 { let (e, _) = openCall(store, makeRequest(session: "w", transcript: t)); e.select(0, 0); store.respond(e, e.answerResponse()) }
-    expect(store.watches.count == 1, "a newer answer in the same session replaces the old watch")
-    store.watches[0].stop()
-    expect(store.watches.isEmpty, "a finished watch leaves the sidebar")
     Labs.shared.allOff()
 }
