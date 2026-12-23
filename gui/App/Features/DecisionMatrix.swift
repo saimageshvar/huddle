@@ -9,8 +9,8 @@ struct DecisionMatrix: LabFeature {
 
     func view(_ slot: LabSlot) -> AnyView? {
         switch slot {
-        case .tools(let c, let i) where c.request.questions[i].options.count > 1: return AnyView(MatrixButton(call: c, st: c.lab(Matrix.self), i: i))
-        case .answers(let c, let i): return AnyView(MatrixCard(call: c, st: c.lab(Matrix.self), i: i))
+        case .tools(let c, let i) where c.request.questions[i].options.count > 1: return AnyView(MatrixButton(call: c, st: c.lab(Matrix.self), peek: c.peek, i: i))
+        case .peek(let c, let i): return AnyView(MatrixPeek(call: c, st: c.lab(Matrix.self), i: i))
         default: return nil
         }
     }
@@ -82,93 +82,103 @@ final class Matrix: LabState {
 struct MatrixButton: View {
     let call: CallModel
     @ObservedObject var st: Matrix
+    @ObservedObject var peek: PeekState
     let i: Int
     var body: some View {
-        LabButton(title: "Weigh it up", icon: "slider.horizontal.3", active: st.rows[i] != nil) { animate { st.build(call, i) } }
-            .disabled(st.busy.contains(i)).help("Score the options, then say what matters to you")
+        LabButton(title: "Weigh it up", icon: "slider.horizontal.3", active: peek.side[i] == "DecisionMatrix") { press() }
+            .help("Score the options, then say what matters to you")
+    }
+
+    func press() {
+        call.openPeek(i, "DecisionMatrix")
+        if st.rows[i] == nil, st.error[i] == nil { animate { st.build(call, i) } }
     }
 }
 
-struct MatrixCard: View {
+struct MatrixPeek: View {
     @ObservedObject var call: CallModel
     @ObservedObject var st: Matrix
     let i: Int
 
     var body: some View {
-        if st.busy.contains(i) { BusyLine(text: "Scoring the options…") }
-        else if let e = st.error[i] { Text(e).font(.callout).foregroundColor(T.muted) }
-        else if let rows = st.rows[i] {
+        if let rows = st.rows[i] {
             let totals = Matrix.totals(rows, call.request.questions[i].options.count)
             let lead = Matrix.leaders(totals)
-            LabCardBox(icon: "slider.horizontal.3", title: headline(lead), onClose: { animate { st.rows[i] = nil } }) {
-                ranking(totals, lead)
+            VStack(alignment: .leading, spacing: 15) {
+                VStack(alignment: .leading, spacing: 1) {
+                    PeekTitle(headline(lead))
+                    Text("Scored on what matters for this question").type(.meta).foregroundColor(T.muted).fixedSize(horizontal: false, vertical: true)
+                }
+                ForEach(totals.indices.sorted { totals[$0] == totals[$1] ? $0 < $1 : totals[$0] > totals[$1] }, id: \.self) { o in standing(o, totals[o], lead.contains(o)) }
                 if lead.count == 1, call.live, !call.q[i].picked.contains(lead[0]) {
-                    LabButton(title: "Pick option \(lead[0] + 1)", icon: "checkmark.circle") { animate { call.select(i, lead[0]) } }
+                    OutlineButton(title: "Pick \(lead[0] + 1)", icon: "checkmark") { animate { call.select(i, lead[0]) } }.accessibilityLabel("Pick option \(lead[0] + 1)")
                 }
-                Divider().padding(.vertical, 2)
-                Text("How much does each one matter to you?").font(.callout.weight(.semibold))
+                Hairline()
+                Text("How much does each one matter to you?").type(.small).fontWeight(.semibold).fixedSize(horizontal: false, vertical: true)
                 ForEach(rows) { r in criterion(r) }
-                LinkButton(title: st.detailed.contains(i) ? "Hide the scores" : "Show every score") {
-                    animate { if st.detailed.remove(i) == nil { st.detailed.insert(i) } }
-                }
-            }
+                Spacer(minLength: 0)
+                Disclosure(title: "Show every score", open: st.detailed.contains(i)) { animate { if st.detailed.remove(i) == nil { st.detailed.insert(i) } } }
+                if st.detailed.contains(i) { ForEach(rows) { r in scores(r) } }
+            }.foregroundColor(T.ink).frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            VStack(alignment: .leading, spacing: 12) {
+                PeekTitle("Weigh it up")
+                if let e = st.error[i] { PeekRetry(text: e, title: "Try again", live: call.live) { animate { st.build(call, i) } } }
+                else { BusyLine(text: "Scoring the options…") }
+            }.frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
-    func name(_ o: Int) -> String { "\(o + 1). \(cleanLabel(call.request.questions[i].options[o].label).0)" }
+    func plain(_ o: Int) -> String { cleanLabel(call.request.questions[i].options[o].label).0 }
+    func name(_ o: Int) -> String { "\(o + 1). \(plain(o))" }
+    func numbers(_ list: [Int]) -> String {
+        let n = list.map { "\($0 + 1)" }
+        return n.count < 3 ? n.joined(separator: " and ") : n.dropLast().joined(separator: ", ") + " and " + n.last!
+    }
 
     func headline(_ lead: [Int]) -> String {
-        lead.isEmpty ? "Choose something that matters" : lead.count == 1 ? "Best fit: \(name(lead[0]))" : "Tied: options " + lead.map { "\($0 + 1)" }.joined(separator: " and ")
+        lead.isEmpty ? "Choose something that matters" : lead.count == 1 ? "Best fit: \(plain(lead[0]))" : "Tied: options " + numbers(lead)
     }
 
-    func ranking(_ totals: [Double], _ lead: [Int]) -> some View {
-        let order = totals.indices.sorted { totals[$0] == totals[$1] ? $0 < $1 : totals[$0] > totals[$1] }
-        return ViewThatFits(in: .horizontal) {
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(order, id: \.self) { o in
-                    HStack(spacing: 10) { label(o, lead).fixedSize(); Spacer(minLength: 4); bar(totals[o], lead.contains(o)) }.accessibilityElement(children: .combine)
-                }
+    func standing(_ o: Int, _ total: Double, _ leads: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(name(o)).type(.small).fontWeight(leads ? .semibold : .regular).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Text(String(format: "%.1f", total)).type(.meta).monospacedDigit().foregroundColor(T.muted).fixedSize()
+                    .help("Out of 10").accessibilityLabel(String(format: "%.1f of 10", total))
             }
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(order, id: \.self) { o in
-                    VStack(alignment: .leading, spacing: 3) { label(o, lead).fixedSize(horizontal: false, vertical: true); bar(totals[o], lead.contains(o)) }.accessibilityElement(children: .combine)
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(T.fill)
+                    Capsule().fill(leads ? T.accent : T.accent.opacity(0.42)).frame(width: geo.size.width * total / 10)
                 }
-            }
-        }
-    }
-
-    func label(_ o: Int, _ lead: [Int]) -> some View { Text(name(o)).font(.callout).fontWeight(lead.contains(o) ? .semibold : .regular) }
-
-    func bar(_ total: Double, _ leads: Bool) -> some View {
-        HStack(spacing: 10) {
-            ZStack(alignment: .leading) {
-                Capsule().fill(T.accent.opacity(0.1))
-                Capsule().fill(leads ? T.accent : T.accent.opacity(0.4)).frame(width: 90 * total / 10)
-            }.frame(width: 90, height: 8)
-            Text(String(format: "%.1f of 10", total)).font(.caption.monospacedDigit()).foregroundColor(T.muted).frame(width: 58, alignment: .trailing)
-        }
+            }.frame(height: 5).accessibilityHidden(true)
+        }.accessibilityElement(children: .combine)
     }
 
     func criterion(_ r: MatrixRow) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(r.name).type(.small).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Segments(values: MatrixRow.Weight.allCases, title: \.label, selection: Binding(get: { r.weight }, set: { v in withAnimation(Motion.quick) { st.rows[i]?[r.id].weight = v } }))
+                    .accessibilityElement(children: .contain).accessibilityLabel("How much \(r.name) matters").disabled(!call.live)
+                Spacer(minLength: 0)
+                Text(r.best.isEmpty ? "All options do equally well" : "Best: " + numbers(r.best)).type(.tiny).foregroundColor(T.muted)
+                    .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    func scores(_ r: MatrixRow) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            FlowRow(spacing: 8) {
-                Text(r.name).font(.callout.weight(.medium)).padding(.vertical, 2)
-                Picker("How much \(r.name) matters", selection: Binding(get: { r.weight }, set: { v in withAnimation(Motion.quick) { st.rows[i]?[r.id].weight = v } })) {
-                    ForEach(MatrixRow.Weight.allCases, id: \.self) { Text($0.label).tag($0) }
-                }.pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
+            Text(r.name).type(.meta).fontWeight(.semibold).fixedSize(horizontal: false, vertical: true)
+            ForEach(r.scores.indices, id: \.self) { o in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("\(Int(r.scores[o].rounded()))").type(.meta).fontWeight(.semibold).monospacedDigit().frame(width: 18, alignment: .trailing)
+                    Text(inlineMarkdown(name(o) + (r.why[o].isEmpty ? "" : ": " + r.why[o]))).type(.meta).foregroundColor(T.muted).fixedSize(horizontal: false, vertical: true)
+                }.accessibilityElement(children: .combine)
             }
-            if st.detailed.contains(i) {
-                ForEach(r.scores.indices, id: \.self) { o in
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text("\(Int(r.scores[o].rounded()))").font(.caption.monospacedDigit().weight(.semibold)).frame(width: 18, alignment: .trailing)
-                        Text(inlineMarkdown(name(o) + (r.why[o].isEmpty ? "" : ": " + r.why[o]))).font(.caption).foregroundColor(T.muted).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-            } else {
-                Text(inlineMarkdown(r.best.isEmpty ? "All options do equally well" : r.best.count == 1 ? "Best: \(name(r.best[0]))" + (r.why[r.best[0]].isEmpty ? "" : ". " + r.why[r.best[0]])
-                     : "Best: options " + r.best.map { "\($0 + 1)" }.joined(separator: " and ")))
-                    .font(.caption).foregroundColor(T.muted).fixedSize(horizontal: false, vertical: true)
-            }
-        }.opacity(r.weight == .skip ? 0.55 : 1).padding(.vertical, 2)
+        }
     }
 }

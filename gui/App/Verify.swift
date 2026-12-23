@@ -7,6 +7,7 @@ extension CallModel {
     private func verify(_ qi: Int, _ shown: String, _ what: String) {
         guard live, !chatBusy else { return }
         if LayoutState.shared.chatCollapsed { withAnimation(Motion.quick) { LayoutState.shared.chatCollapsed = false } }
+        closePeek(qi)
         let brief = """
         Verify this claim before the user relies on it: \(what)
         Check it yourself against the code (Grep, Read), the main agent's transcript and git history as needed. Reply with a verdict first (Holds, Partly holds, Does not hold, or Could not check), then the evidence with file:line or the transcript excerpt, then what it means for the user's choice. Say plainly what you could not check.

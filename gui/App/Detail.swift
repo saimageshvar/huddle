@@ -343,7 +343,6 @@ struct QuestionView: View {
                     }.opacity(call.live ? 1 : 0.5)
                     WarningList(call: call, i: i)
                     GhostNoteView(call: call, i: i)
-                    Slot(.answers(call, i)).padding(.horizontal, 12)
                 }
                 .disabled(!call.live)
                 .padding(.horizontal, compact ? 8 : 16).padding(.top, zoomed ? 5 : geo.size.width < 700 ? 12 : 16).padding(.bottom, 8)

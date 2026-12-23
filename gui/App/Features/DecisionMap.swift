@@ -1,15 +1,20 @@
 import SwiftUI
 
-/// Where each option leads, one lane per option: first effects, then what follows from them.
+/// Where each option leads, one row per option: first effects, then what follows from them.
 struct DecisionMap: LabFeature {
     let title = "Map it out"
     let blurb = "Shows where each option leads, two steps ahead: what happens first and what follows from that, with the good and bad marked. Pick straight from the map."
     let group = LabGroup.understand
     let usesTokens = true
+    let rank = 1
+    let peekTitle = "Where each option leads"
 
     func view(_ slot: LabSlot) -> AnyView? {
-        guard case .tools(let c, let i) = slot else { return nil }
-        return AnyView(MapButton(call: c, st: c.lab(Maps.self), i: i))
+        switch slot {
+        case .tools(let c, let i): return AnyView(MapButton(call: c, st: c.lab(Maps.self), peek: c.peek, i: i))
+        case .peek(let c, let i): return AnyView(MapPeek(call: c, st: c.lab(Maps.self), i: i))
+        default: return nil
+        }
     }
 }
 
@@ -74,81 +79,100 @@ final class Maps: LabState {
 struct MapButton: View {
     let call: CallModel
     @ObservedObject var st: Maps
+    @ObservedObject var peek: PeekState
     let i: Int
     var body: some View {
-        LabPopover(title: "Map it out", icon: "point.3.connected.trianglepath.dotted", help: "Draw where each option leads", onOpen: { st.draw(call, i) }) {
-            MapPanel(call: call, st: st, i: i).frame(width: st.lanes[i] == nil ? 300 : 820, height: st.lanes[i] == nil ? 90 : 580)
+        LabButton(title: "Map it out", icon: "arrow.triangle.branch", active: peek.centre[i] == "DecisionMap") { press() }
+            .help("Draw where each option leads")
+    }
+
+    func press() {
+        call.openPeek(i, "DecisionMap", centre: true)
+        if st.error[i] == nil { animate { st.draw(call, i) } }
+    }
+}
+
+/// Columns that split the width by share, each as tall as it needs.
+struct Shares: Layout {
+    let parts: [CGFloat]
+    static let gap: CGFloat = 16
+
+    private func width(_ k: Int, _ total: CGFloat) -> CGFloat {
+        max(0, total * parts[k] / parts.reduce(0, +) - (k == parts.count - 1 ? 0 : Self.gap))
+    }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let w = proposal.replacingUnspecifiedDimensions(by: CGSize(width: 800, height: 0)).width
+        return CGSize(width: w, height: subviews.indices.map { subviews[$0].sizeThatFits(ProposedViewSize(width: width($0, w), height: nil)).height }.max() ?? 0)
+    }
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = b.minX
+        for k in subviews.indices {
+            subviews[k].place(at: CGPoint(x: x, y: b.minY), proposal: ProposedViewSize(width: width(k, b.width), height: nil))
+            x += b.width * parts[k] / parts.reduce(0, +)
         }
     }
 }
 
-struct MapPanel: View {
+struct MapPeek: View {
     @ObservedObject var call: CallModel
     @ObservedObject var st: Maps
     let i: Int
-    static let first: CGFloat = 330
+    static let option: CGFloat = 210, first: CGFloat = 309, then: CGFloat = 289
 
     var body: some View {
         if let lanes = st.lanes[i] {
             VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 14) {
-                    Text("Where each option leads").font(.headline)
-                    Spacer()
-                    ForEach([(MapEffect.Tone.good, "Good for you"), (.bad, "Bad for you"), (.neutral, "Neither")], id: \.1) { t, label in
-                        HStack(spacing: 4) { Image(systemName: icon(t)).foregroundColor(tint(t)); Text(label).foregroundColor(T.muted) }.font(.caption)
-                    }
-                }.padding(.horizontal, 20).padding(.vertical, 12)
-                Divider()
+                Shares(parts: [Self.option, Self.first, Self.then]) { heading("Option"); heading("First"); heading("Then") }.padding(.bottom, 15)
+                Hairline()
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 14) { ForEach(lanes) { lane($0) } }.padding(20)
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(lanes) { l in
+                            if l.id != lanes.first?.id { Hairline() }
+                            lane(l).padding(.top, 18).padding(.bottom, l.id == lanes.last?.id ? 4 : 18)
+                        }
+                    }
                 }
-            }
-        } else if let e = st.error[i] { Text(e).foregroundColor(T.muted).padding(30) }
-        else { BusyLine(text: "Drawing where each option leads…").padding(30) }
+            }.foregroundColor(T.ink)
+        } else if let e = st.error[i] { PeekRetry(text: e, title: "Try again", live: call.live) { animate { st.draw(call, i) } } }
+        else { BusyLine(text: "Drawing where each option leads…").frame(maxWidth: .infinity, alignment: .leading) }
     }
+
+    func heading(_ t: String) -> some View { Text(t).type(.meta).foregroundColor(T.muted).frame(maxWidth: .infinity, alignment: .leading) }
 
     func lane(_ l: MapLane) -> some View {
-        let picked = call.q[i].picked.contains(l.id)
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                Text("\(l.id + 1). \(l.name)").font(.body.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 8)
-                ForEach([MapEffect.Tone.good, .bad], id: \.self) { t in
-                    let n = l.effects.reduce(0) { $0 + $1.count(t) }
-                    if n > 0 { HStack(spacing: 4) { Image(systemName: icon(t)); Text("\(n)").monospacedDigit() }.font(.callout).foregroundColor(tint(t)).accessibilityLabel("\(n) \(t.rawValue)") }
-                }
-                if picked { Label("Picked", systemImage: "checkmark").font(.callout).foregroundColor(T.accent) }
-                else if call.live { LabButton(title: "Pick", icon: "checkmark.circle") { animate { call.select(i, l.id) } } }
-            }
-            HStack(spacing: 34) {
-                Text("First").frame(width: Self.first, alignment: .leading)
-                if l.effects.contains(where: { !$0.then.isEmpty }) { Text("Then") }
-            }.font(.caption.weight(.semibold)).foregroundColor(T.muted)
-            ForEach(l.effects) { e in
-                HStack(spacing: 8) {
-                    box(e).frame(width: Self.first)
-                    if !e.then.isEmpty {
-                        Image(systemName: "arrow.right").foregroundColor(T.muted).frame(width: 18)
-                        VStack(spacing: 6) { ForEach(e.then) { box($0) } }
-                    } else { Spacer(minLength: 0) }
+        Shares(parts: [Self.option, Self.first + Self.then]) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("\(l.id + 1). \(l.name)").type(.option).fixedSize(horizontal: false, vertical: true)
+                    .help([MapEffect.Tone.good, .bad].map { t in "\(l.effects.reduce(0) { $0 + $1.count(t) }) \(t.rawValue)" }.joined(separator: ", "))
+                if call.q[i].picked.contains(l.id) { Tag(text: "Picked", tint: .blue, icon: "checkmark") }
+                else if call.live { LinkButton(title: "Pick") { animate { call.select(i, l.id) } }.accessibilityLabel("Pick option \(l.id + 1)") }
+            }.frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 9) {
+                ForEach(l.effects) { e in
+                    Shares(parts: [Self.first, Self.then]) {
+                        effect(e)
+                        VStack(alignment: .leading, spacing: 9) { ForEach(e.then) { effect($0) } }.frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
             }
         }
-        .padding(14)
-        .background(RoundedRectangle(cornerRadius: 10).fill(picked ? T.faint : Color.clear))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(picked ? T.accent : T.border))
     }
 
-    func box(_ e: MapEffect) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 7) {
-            Image(systemName: icon(e.tone)).foregroundColor(tint(e.tone)).accessibilityLabel(e.tone.rawValue)
-            Text(inlineMarkdown(e.text)).fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
+    func effect(_ e: MapEffect) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            mark(e.tone).frame(width: 16, height: 16).padding(.top, 1).help(word(e.tone)).accessibilityElement().accessibilityLabel(word(e.tone))
+            Text(inlineMarkdown(e.text)).type(.small).fixedSize(horizontal: false, vertical: true)
+        }.frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder func mark(_ t: MapEffect.Tone) -> some View {
+        if t == .neutral { Circle().fill(T.knob).frame(width: 6, height: 6) }
+        else {
+            let c = t == .good ? Tint.green : Tint.red
+            Image(systemName: t == .good ? "plus" : "minus").font(.system(size: 8, weight: .bold)).foregroundColor(c.fg)
+                .frame(width: 16, height: 16).background(Circle().fill(c.bg))
         }
-        .font(.callout).padding(.horizontal, 10).padding(.vertical, 7)
-        .background(RoundedRectangle(cornerRadius: 7).fill(tint(e.tone).opacity(0.1)))
     }
 
-    func icon(_ t: MapEffect.Tone) -> String { t == .good ? "checkmark.circle.fill" : t == .bad ? "exclamationmark.triangle.fill" : "minus.circle" }
-    func tint(_ t: MapEffect.Tone) -> Color { t == .good ? T.done : t == .bad ? .red : T.muted }
+    func word(_ t: MapEffect.Tone) -> String { t == .good ? "Good for you" : t == .bad ? "Bad for you" : "Neither good nor bad" }
 }

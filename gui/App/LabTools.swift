@@ -12,20 +12,6 @@ struct LabToolRow: View {
     }
 }
 
-/// A header button that opens a panel under itself.
-struct LabPopover<C: View>: View {
-    let title: String
-    let icon: String
-    var help = ""
-    var onOpen: () -> Void = {}
-    @ViewBuilder var content: C
-    @StateObject private var open = Flag()
-    var body: some View {
-        LabButton(title: title, icon: icon, active: open.on) { onOpen(); open.on = true }.help(help)
-            .popover(isPresented: Binding(get: { open.on }, set: { open.on = $0 }), arrowEdge: .bottom) { content.background(T.pop) }
-    }
-}
-
 extension CallModel {
     /// The answer as it would leave now, with what the labs add.
     func outgoing(_ r: Response) -> Response { Labs.shared.active.reduce(r) { $1.amend(self, $0) } }

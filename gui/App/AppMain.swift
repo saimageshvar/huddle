@@ -75,6 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             return true
         case "c":
             reveal(questionPane: false, call)
+            call.closePeek(t)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [window] in
                 if let w = window, let f = Self.field("q\(t).chat", in: w.contentView) { w.makeFirstResponder(f) }
             }

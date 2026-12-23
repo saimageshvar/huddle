@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Where a lab can add something to the window.
 enum LabSlot {
-    case header(Store, CallModel), question(CallModel, Int), option(CallModel, Int, Int), tools(CallModel, Int), answers(CallModel, Int)
+    case header(Store, CallModel), question(CallModel, Int), option(CallModel, Int, Int), tools(CallModel, Int)
     case inboxRow(Store, CallModel)
     /// Inside the note field, at its right end.
     case note(CallModel, Int)
@@ -23,6 +23,8 @@ protocol LabFeature {
     var blurb: String { get }
     var group: LabGroup { get }
     var usesTokens: Bool { get }
+    /// Lower comes first where labs stand in a row; equal ones keep the order of their names.
+    var rank: Int { get }
     func view(_ slot: LabSlot) -> AnyView?
     func amend(_ call: CallModel, _ r: Response) -> Response
     func chatContext(_ call: CallModel, _ i: Int) -> String
@@ -38,6 +40,7 @@ protocol LabFeature {
 extension LabFeature {
     var id: String { String(describing: type(of: self)) }
     var usesTokens: Bool { false }
+    var rank: Int { 0 }
     var peekTitle: String { title }
     func view(_ slot: LabSlot) -> AnyView? { nil }
     func amend(_ call: CallModel, _ r: Response) -> Response { r }
@@ -59,7 +62,8 @@ struct Slot: View {
     @ObservedObject var labs = Labs.shared
     init(_ slot: LabSlot) { self.slot = slot }
     var body: some View {
-        let views = labs.active.compactMap { f in f.view(slot).map { (id: f.id, view: $0) } }
+        let views = labs.active.enumerated().sorted { ($0.element.rank, $0.offset) < ($1.element.rank, $1.offset) }
+            .compactMap { f in f.element.view(slot).map { (id: f.element.id, view: $0) } }
         ForEach(views, id: \.id) { $0.view }
     }
 }
@@ -102,26 +106,6 @@ extension Store {
 
 extension CallModel {
     var silenced: Bool { Labs.shared.active.contains { $0.silences(self) } }
-}
-
-/// A heading with an icon over what a lab found, straight on the page.
-struct LabCardBox<C: View>: View {
-    var icon: String
-    var title: String
-    var tint: Color = T.muted
-    var onClose: (() -> Void)? = nil
-    @ViewBuilder var content: C
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Image(systemName: icon).foregroundColor(tint)
-                Text(title).fontWeight(.semibold)
-                Spacer(minLength: 4)
-                if let c = onClose { IconButton(icon: "xmark", help: "Close", size: 11, action: c) }
-            }
-            content
-        }.type(.small).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
-    }
 }
 
 /// The button a lab adds to a row.
