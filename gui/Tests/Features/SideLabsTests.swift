@@ -7,13 +7,6 @@ func testSideLabs() {
     OneShot.fake = { _ in nil }
     let store = Store()
     let (c, _) = openCall(store)
-    c.optionBut(0, 0)
-    expect(c.q[0].other == "Redis, but ", "This, but… starts from the option")
-    c.optionBut(0, 1)
-    expect(c.q[0].other == "In memory, but ", "another option replaces an untouched start")
-    c.q[0].other += "with a cap"; c.optionBut(0, 0)
-    expect(c.q[0].other == "In memory, but with a cap", "and never what you typed")
-
     c.threads[0] = [ChatMsg(mine: false, text: "Fine.\nNote: Keep the API.")]
     c.acceptGhost(0, c.ghostNote(0)!)
     c.q[0].note = "Keep the public API."

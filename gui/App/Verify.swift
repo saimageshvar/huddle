@@ -46,31 +46,3 @@ struct VerifyOptionButton: View {
         }
     }
 }
-
-/// Option, but…: start a Something else answer from an option, for "this, with one change".
-extension CallModel {
-    func optionBut(_ qi: Int, _ oi: Int) {
-        let o = otherIndex(qi)
-        let starts = request.questions[qi].options.map { cleanLabel($0.label).0 + ", but " }
-        let typed = q[qi].other.trimmingCharacters(in: .whitespacesAndNewlines)
-        if typed.isEmpty || starts.contains(where: { $0.trimmingCharacters(in: .whitespaces) == typed }) { q[qi].other = starts[oi] }
-        if request.questions[qi].multiSelect ?? false { q[qi].picked.insert(o) } else { q[qi].picked = [o]; q[qi].previewOpen = nil }
-        focusField("q\(qi).other")
-    }
-}
-
-struct OptionButButton: View {
-    @ObservedObject var call: CallModel
-    @ObservedObject var labs = Labs.shared
-    let i: Int
-    let oi: Int
-    var body: some View {
-        if labs.enabled.contains(.optionBut) && call.live {
-            Button { animate { call.optionBut(i, oi) } } label: {
-                HStack(spacing: 4) { Image(systemName: "pencil.line"); Text("This, but…") }
-                    .font(.caption).foregroundColor(T.muted).padding(.horizontal, 6).padding(.vertical, 3)
-                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(T.border)).hoverTint(6).fixedSize()
-            }.buttonStyle(.plain).pointer().help("Answer with this option plus a change of your own")
-        }
-    }
-}

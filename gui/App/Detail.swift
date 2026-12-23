@@ -429,7 +429,7 @@ struct OptionCard: View {
                     .onHover { h in withAnimation(Motion.quick) { overTools.on = h } }
                 }
             }.padding(12)
-            let tools = call.live && (labs.enabled.contains(.checkClaim) || labs.enabled.contains(.optionBut))
+            let tools = call.live && labs.enabled.contains(.checkClaim)
             if tools || (on && call.live) {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 6) { optionTools; Spacer(minLength: 8); if on { answerButtons } }.padding(.leading, 56)
@@ -467,7 +467,6 @@ struct OptionCard: View {
 
     @ViewBuilder var optionTools: some View {
         VerifyOptionButton(call: call, i: i, oi: oi)
-        OptionButButton(call: call, i: i, oi: oi)
     }
 
     @ViewBuilder var answerButtons: some View {
