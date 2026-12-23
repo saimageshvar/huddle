@@ -4,6 +4,10 @@ import SwiftUI
 enum LabSlot {
     case header(Store, CallModel), question(CallModel, Int), option(CallModel, Int, Int), tools(CallModel, Int), answers(CallModel, Int)
     case inboxRow(Store, CallModel)
+    /// Inside the note field, at its right end.
+    case note(CallModel, Int)
+    /// The lab's result, drawn by Peek.swift beside the question or in the middle.
+    case peek(CallModel, Int)
 }
 
 enum LabGroup: String, CaseIterable {
@@ -14,6 +18,8 @@ enum LabGroup: String, CaseIterable {
 protocol LabFeature {
     var id: String { get }
     var title: String { get }
+    /// The heading of its centre peek.
+    var peekTitle: String { get }
     var blurb: String { get }
     var group: LabGroup { get }
     var usesTokens: Bool { get }
@@ -32,6 +38,7 @@ protocol LabFeature {
 extension LabFeature {
     var id: String { String(describing: type(of: self)) }
     var usesTokens: Bool { false }
+    var peekTitle: String { title }
     func view(_ slot: LabSlot) -> AnyView? { nil }
     func amend(_ call: CallModel, _ r: Response) -> Response { r }
     func chatContext(_ call: CallModel, _ i: Int) -> String { "" }
@@ -97,46 +104,36 @@ extension CallModel {
     var silenced: Bool { Labs.shared.active.contains { $0.silences(self) } }
 }
 
-/// The bordered card most labs draw in.
+/// A heading with an icon over what a lab found, straight on the page.
 struct LabCardBox<C: View>: View {
     var icon: String
     var title: String
-    var tint: Color = T.accent
+    var tint: Color = T.muted
     var onClose: (() -> Void)? = nil
     @ViewBuilder var content: C
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 Image(systemName: icon).foregroundColor(tint)
                 Text(title).fontWeight(.semibold)
                 Spacer(minLength: 4)
-                if let c = onClose { Button(action: c) { Image(systemName: "xmark").font(.caption) }.buttonStyle(.plain).pointer().help("Close") }
-            }.font(.callout)
+                if let c = onClose { IconButton(icon: "xmark", help: "Close", size: 11, action: c) }
+            }
             content
-        }
-        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 10).fill(tint.opacity(0.06)))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(tint.opacity(0.35)))
+        }.type(.small).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
+/// The button a lab adds to a row.
 struct LabButton: View {
     let title: String
     let icon: String
     var active = false
     let action: () -> Void
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 5) { Image(systemName: icon); Text(title) }.font(.callout)
-                .padding(.horizontal, 9).padding(.vertical, 5)
-                .foregroundColor(active ? T.accent : T.ink)
-                .background(RoundedRectangle(cornerRadius: 7).fill(active ? T.accent.opacity(0.12) : Color.clear))
-                .overlay(RoundedRectangle(cornerRadius: 7).stroke(active ? T.accent.opacity(0.6) : T.border)).hoverTint(7).fixedSize()
-        }.buttonStyle(.plain).pointer()
-    }
+    var body: some View { ToolButton(title: title, icon: icon, active: active, action: action) }
 }
 
 struct BusyLine: View {
     let text: String
-    var body: some View { HStack(spacing: 6) { ProgressView().controlSize(.small); Text(text).foregroundColor(T.muted) }.font(.callout) }
+    var body: some View { HStack(spacing: 6) { ProgressView().controlSize(.small); Text(text).foregroundColor(T.muted) }.type(.small) }
 }

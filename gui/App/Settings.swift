@@ -41,7 +41,7 @@ struct SettingsView: View {
             }
         }
         .frame(minWidth: 760, minHeight: 520)
-        .background(T.page)
+        .background(T.page).type(.body).foregroundColor(T.ink)
     }
 }
 

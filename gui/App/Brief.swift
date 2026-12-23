@@ -82,10 +82,15 @@ extension CallModel {
     }
 }
 
+final class BriefClosed: LabState { @Published var questions = Set<Int>() }
+
+/// "You should know", under the question's title.
 struct BriefCard: View {
     @ObservedObject var call: CallModel
     @ObservedObject var labs = Labs.shared
+    @ObservedObject var closed: BriefClosed
     let i: Int
+    init(call: CallModel, i: Int) { self.call = call; self.i = i; closed = call.lab(BriefClosed.self) }
     var body: some View {
         VStack(spacing: 0) { content }
             .onAppear { call.startBrief() }
@@ -93,30 +98,27 @@ struct BriefCard: View {
     }
 
     @ViewBuilder var content: some View {
-        if let b = call.brief, labs.enabled.contains(.arrivalBrief) || labs.enabled.contains(.storySoFar) {
+        if let b = call.brief {
             let pts = labs.enabled.contains(.arrivalBrief) ? b.points.filter { $0.q < 0 || $0.q == i } : []
-            if labs.enabled.contains(.arrivalBrief) && b.skipped && !b.loading {
-                HStack(spacing: 6) {
-                    Image(systemName: "lightbulb").foregroundColor(T.note)
-                    Text("Looks simple, so You should know skipped the deep read.").foregroundColor(T.muted)
-                    LinkButton(title: "Check anyway") { call.startBrief(force: true) }.fixedSize()
-                }.font(.caption)
-            } else if labs.enabled.contains(.arrivalBrief) && (b.loading || !pts.isEmpty || b.error != nil) {
-                VStack(alignment: .leading, spacing: 8) {
-                    if b.loading || !pts.isEmpty {
-                        Label("You should know", systemImage: "lightbulb.fill").font(.caption.weight(.semibold)).foregroundColor(T.note)
-                        if b.loading {
-                            HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Reading the conversation…").foregroundColor(T.muted) }
-                        }
-                        ForEach(Array(pts.enumerated()), id: \.offset) { _, p in
-                            HStack(alignment: .top, spacing: 6) { Text("•"); Text(inlineMarkdown(p.text)).fixedSize(horizontal: false, vertical: true) }.font(.callout)
+            if labs.enabled.contains(.arrivalBrief) {
+                if b.loading {
+                    BusyLine(text: "Reading the conversation for things you should know…")
+                } else if b.skipped {
+                    HStack(spacing: 8) {
+                        Text("Looks simple, so You should know skipped the deep read.").type(.meta).foregroundColor(T.muted)
+                        LinkButton(title: "Check anyway") { call.startBrief(force: true) }.fixedSize()
+                    }
+                } else if let e = b.error {
+                    HStack(spacing: 8) { Text(e).type(.meta).foregroundColor(T.muted); LinkButton(title: "Try again") { call.startBrief(force: true) }.fixedSize() }
+                } else if !pts.isEmpty && !closed.questions.contains(i) {
+                    Callout(tint: .yellow, icon: "lightbulb", onClose: { withAnimation(Motion.quick) { _ = closed.questions.insert(i) } }) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(Array(pts.enumerated()), id: \.offset) { n, p in
+                                (n == 0 ? Text("You should know. ").fontWeight(.semibold) + Text(inlineMarkdown(p.text)) : Text(inlineMarkdown(p.text)))
+                            }
                         }
                     }
-                    if let e = b.error { HStack(spacing: 8) { Text(e).foregroundColor(T.muted); LinkButton(title: "Try again") { call.startBrief(force: true) } }.font(.caption) }
                 }
-                .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 12).fill(T.note.opacity(0.08)))
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(T.note.opacity(0.35)))
             }
         }
     }

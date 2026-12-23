@@ -1,18 +1,17 @@
 import SwiftUI
 
-/// Zoomed chat: the inbox shrinks to a rail of one tile per call (mock 7).
+/// The agents folded to a strip of one tile per call; how the window starts.
 struct Rail: View {
     @ObservedObject var store: Store
     @ObservedObject var layout = LayoutState.shared
     var body: some View {
         VStack(spacing: 10) {
-            Button { layout.zoomed = false } label: {
-                Image(systemName: "tray").frame(width: 44, height: 40)
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(T.border))
-            }.buttonStyle(.plain).pointer().help("Back to the inbox")
+            Button { animate { layout.agentsOpen = true } } label: {
+                Image(systemName: "sidebar.left").foregroundColor(T.muted).frame(width: 40, height: 40).contentShape(Rectangle())
+            }.buttonStyle(.plain).pointer().help("Open the agents")
             ForEach(store.ordered) { c in Tile(store: store, call: c) }
             Spacer()
-        }.padding(.top, 14).frame(width: 64).background(T.faint)
+        }.padding(.top, 14).frame(width: LayoutState.agentStrip).background(T.side)
     }
 }
 
@@ -28,7 +27,7 @@ struct Tile: View {
                 Text("Cancelled").font(.system(size: 10))
             }
         }
-        .frame(width: 48, height: 52)
+        .frame(width: 40, height: 44)
         .foregroundColor(call.live ? T.ink : T.muted)
         .background(RoundedRectangle(cornerRadius: 10).fill(Color(nsColor: .textBackgroundColor)))
         .overlay(RoundedRectangle(cornerRadius: 10)

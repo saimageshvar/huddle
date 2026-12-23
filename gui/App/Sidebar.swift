@@ -6,8 +6,7 @@ struct RootView: View {
     var body: some View {
         ZStack {
             HStack(spacing: 0) {
-                if layout.zoomed { Rail(store: store) } else { Sidebar(store: store).frame(width: 250) }
-                Divider()
+                if layout.agentsOpen { Sidebar(store: store).frame(width: 236) } else { Rail(store: store) }
                 if let c = store.current {
                     DetailView(store: store, call: c).id(c.id)
                 } else {
@@ -19,7 +18,7 @@ struct RootView: View {
                 }
             }
             if let c = store.current { SendBackLayer(store: store, call: c) }
-        }.background(T.page)
+        }.background(T.page).type(.body).foregroundColor(T.ink)
     }
 }
 
@@ -31,6 +30,7 @@ struct Sidebar: View {
                 Image(systemName: "tray")
                 Text("INBOX").fontWeight(.medium)
                 Spacer()
+                IconButton(icon: "sidebar.left", help: "Fold the agents") { animate { LayoutState.shared.agentsOpen = false } }
                 Text("\(store.waiting)").font(.callout)
                     .padding(.horizontal, 8).padding(.vertical, 2)
                     .overlay(Capsule().stroke(T.border))

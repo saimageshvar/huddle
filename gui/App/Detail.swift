@@ -11,6 +11,7 @@ struct DetailView: View {
     var body: some View {
         ZStack {
             if layout.zoomed && inQuestion { zoomBody } else { normalBody }
+            if inQuestion { CentrePeek(call: call, i: call.tab).id(call.tab) }
             if let big = call.bigImage, let img = NSImage(contentsOfFile: big) {
                 ZStack {
                     Color.black.opacity(0.5).onTapGesture { call.bigImage = nil }
@@ -63,7 +64,7 @@ struct DetailView: View {
                 footer
             }.frame(width: 340)
             Divider()
-            ChatPane(call: call, i: call.tab, zoomed: true).id(call.tab).frame(maxWidth: .infinity)
+            SidePane(call: call, i: call.tab, zoomed: true).id(call.tab).frame(maxWidth: .infinity)
         }
     }
 
@@ -180,7 +181,7 @@ struct SplitPane: View {
                     PaneStrip(icon: call.answered(i) ? "largecircle.fill.circle" : "circle", badge: call.answered(i) ? "◉ \(call.answeredCount)" : nil,
                               caption: "Q\(i + 1)", opens: 1) { animate { layout.questionCollapsed = false } }
                     Divider()
-                    ChatPane(call: call, i: i, zoomed: false).id(i)
+                    SidePane(call: call, i: i).id(i)
                 } else if layout.chatCollapsed {
                     QuestionView(call: call, i: i, compact: false).id(i).disabled(!call.live)
                     Divider()
@@ -192,7 +193,7 @@ struct SplitPane: View {
                     QuestionView(call: call, i: i, compact: q < 420).id(i).disabled(!call.live).frame(width: q).clipped()
                         .opacity(layout.pendingCollapse == -1 ? 0.35 : 1)
                     SplitHandle(total: w)
-                    ChatPane(call: call, i: i, zoomed: false).id(i)
+                    SidePane(call: call, i: i).id(i)
                         .opacity(layout.pendingCollapse == 1 ? 0.35 : 1)
                 }
             }.coordinateSpace(name: "split")
@@ -280,6 +281,7 @@ struct QuestionView: View {
                         MarkdownView(text: parts[1].trimmingCharacters(in: .whitespacesAndNewlines))
                     }
                     Slot(.question(call, i))
+                    BriefCard(call: call, i: i)
                     ForEach(0..<question.options.count, id: \.self) { oi in
                         OptionCard(call: call, i: i, oi: oi, compact: compact, maxPreview: geo.size.height * 0.4)
                     }
@@ -358,16 +360,6 @@ func cleanLabel(_ s: String) -> (String, Bool) {
 struct FocusRing: View {
     var body: some View {
         RoundedRectangle(cornerRadius: 13).stroke(T.ink.opacity(0.55), style: StrokeStyle(lineWidth: 1, dash: [4, 3])).padding(-4)
-    }
-}
-
-struct Marker: View {
-    let on: Bool
-    let multi: Bool
-    var body: some View {
-        Image(systemName: multi ? (on ? "checkmark.square.fill" : "square") : (on ? "largecircle.fill.circle" : "circle"))
-            .foregroundColor(on ? T.accent : T.muted).font(.title3)
-            .contentTransition(.symbolEffect(.replace))
     }
 }
 

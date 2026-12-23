@@ -3,11 +3,12 @@ import SwiftUI
 /// Pane layout shared by every call: the split is remembered for the app, not per call (mock 8).
 final class LayoutState: ObservableObject {
     static let shared = LayoutState()
-    static let defaultRatio = 0.56
+    static let defaultRatio = 0.7
     static let questionMin: CGFloat = 320
     static let chatMin: CGFloat = 300
-    static let strip: CGFloat = 52
-    static let barHeight: CGFloat = 46
+    static let strip: CGFloat = 48
+    static let agentStrip: CGFloat = 48
+    static let barHeight: CGFloat = 44
     /// How far past a pane's minimum the divider must be dragged, and released, before that pane collapses.
     static let collapseSlack: CGFloat = 120
 
@@ -19,6 +20,7 @@ final class LayoutState: ObservableObject {
     @Published var chatCollapsed = false
     @Published var questionCollapsed = false
     @Published var zoomed = false
+    @Published var agentsOpen = UserDefaults.standard.bool(forKey: "agentsOpen") { didSet { UserDefaults.standard.set(agentsOpen, forKey: "agentsOpen") } }
 
     init() {
         let r = UserDefaults.standard.double(forKey: "split")
@@ -43,18 +45,18 @@ struct SplitHandle: View {
 
     var body: some View {
         ZStack {
-            Rectangle().fill(T.border).frame(width: 1)
-            Capsule().fill(hover.on ? T.ink.opacity(0.5) : T.border).frame(width: 4, height: 36)
+            HStack(spacing: 0) { T.page; T.side }
+            Rectangle().fill(T.accent).frame(width: 2).opacity(hover.on ? 1 : 0)
             if hover.on {
-                Text("↔ Drag to resize · double-click resets").font(.caption).lineLimit(1).fixedSize()
+                Text("↔ Drag to resize · double-click resets").font(.system(size: 12)).lineLimit(1).fixedSize()
                     .padding(.horizontal, 10).padding(.vertical, 6)
-                    .foregroundColor(T.inkText).background(RoundedRectangle(cornerRadius: 8).fill(T.ink))
+                    .foregroundColor(T.onToast).background(RoundedRectangle(cornerRadius: 6).fill(T.toast))
                     .offset(y: 40).allowsHitTesting(false)
             }
         }
-        .frame(width: 12)
+        .frame(width: 8).zIndex(1)
         .contentShape(Rectangle())
-        .onHover { hover.on = $0 }
+        .onHover { h in withAnimation(Motion.quick) { hover.on = h } }
         .pointer(.resizeLeftRight)
         .onTapGesture(count: 2) { layout.reset() }
         .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
@@ -111,18 +113,17 @@ struct PaneStrip: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 10) {
-                Image(systemName: opens > 0 ? "chevron.right" : "chevron.left").font(.callout.weight(.semibold))
-                Image(systemName: icon).font(.title3)
-                if let c = caption { Text(c).font(.callout) }
+                Image(systemName: opens > 0 ? "chevron.right" : "chevron.left").font(.system(size: 11, weight: .semibold))
+                Image(systemName: icon)
+                if let c = caption { Text(c).font(.system(size: 12, weight: .medium)) }
                 if let b = badge {
-                    Text(b).font(.caption).padding(.horizontal, 7).padding(.vertical, 2)
-                        .overlay(Capsule().stroke(T.border))
+                    Tag(text: b)
                 }
                 Spacer()
             }.padding(.top, 16).frame(width: LayoutState.strip).frame(maxHeight: .infinity)
-            .foregroundColor(hover.on ? T.ink : T.ink.opacity(0.75))
+            .foregroundColor(hover.on ? T.ink : T.muted)
             .contentShape(Rectangle())
-        }.buttonStyle(.plain).pointer().background(hover.on ? T.ink.opacity(0.1) : T.faint).pointer()
+        }.buttonStyle(.plain).pointer().background(hover.on ? T.fill : T.side)
         .onHover { h in withAnimation(Motion.quick) { hover.on = h } }
         .help("Click to restore")
         .accessibilityLabel(opens > 0 ? "Restore the question pane" : "Restore the chat pane")
