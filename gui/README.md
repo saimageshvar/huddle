@@ -19,7 +19,7 @@ No SwiftUI `@State` (the Command Line Tools lack the macro plugin): state lives 
 ## Settings and Labs
 
 Settings (⌘, or the menu-bar menu) has General (assistant model and effort, editor link), My rules,
-and Labs: 50 experimental features, each off until you switch it on. Nothing needs a
+and Labs: 29 experimental features, each off until you switch it on. Nothing needs a
 restart: interface flags apply at once, flags that change the assistant's behaviour reach it as a
 `<huddle_labs>` block on your next chat message (a resumed session keeps its first system prompt),
 and background ones start or stop with the switch.
@@ -58,17 +58,13 @@ unchanged, and only when the words it quotes are found in the chat, the question
 
 ### One file per lab
 
-The other 30 labs live in `App/Features`, one file each. Settings › Labs lists them by group with what
-they do; the ones marked "uses extra tokens" call the model. Model labs run when you press their button,
-except Second self, which makes one Haiku call per question set once it has seen five answers.
+The other 9 labs live in `App/Features`, one file each. Settings › Labs lists them by group with what
+they do; the ones marked "uses extra tokens" call the model, and only when you press their button.
 
-- To remove one, delete its file and its test in `Tests/Features`, or `git revert` its commit. `build.sh`
+- To remove one, delete its file and its test in `Tests/Features`, or `git revert` its commits. `build.sh`
   lists the files, so nothing else changes. No lab depends on another.
 - To add one, make a file whose type has the same name and conforms to `LabFeature`
   (`App/LabFeature.swift` lists the places and moments a lab can hook into).
-
-Labs that remember keep their files in `~/.huddle`: `decisions.jsonl` (Decision log, Second self,
-Learn my rules; the last two put recent entries from every repo into a prompt), `drafts/` (Draft recovery, one week) and `guesses.json` (Second self).
 
 ## Tests
 
