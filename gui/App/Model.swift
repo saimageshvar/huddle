@@ -95,8 +95,6 @@ final class CallModel: ObservableObject, Identifiable {
     var briefSent = false
     @Published var modelOverride: String?
     var agentCostBase = 0.0
-    @Published var termAnswers: [String: String] = [:]
-    var termFailed = Set<String>()
     @Published var ghostDismissed: [Int: String] = [:]
     private var bag = Set<AnyCancellable>()
     private var labsSent = ""

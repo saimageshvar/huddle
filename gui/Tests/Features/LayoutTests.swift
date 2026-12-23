@@ -35,7 +35,6 @@ func testLayout() {
     fits("what's missing", narrow, MissingCard(call: c, st: c.lab(Missing.self), i: 0))
     fits("how sure", narrow, SurePicker(call: c, st: c.lab(Sureness.self), i: 0))
     fits("plain words", narrow, PlainToggle(call: c, st: c.lab(Plain.self), i: 0))
-    fits("terms", narrow, TermChips(call: c, i: 0))
     fits("warnings", narrow, WarningList(call: c, i: 0))
     fits("suggested note", narrow, GhostNoteView(call: c, i: 0))
     fits("note", narrow, NoteBox(call: c, i: 0))

@@ -16,7 +16,6 @@ extension CallModel {
                  SlashCommand(name: "summarize", help: "Summarize the discussion so far", takesText: false)]
         if Labs.on(.compare) { c.append(SlashCommand(name: "compare", help: "Side-by-side table of the options", takesText: false)) }
         if Labs.on(.checkClaim) { c.append(SlashCommand(name: "verify", help: "Verify an option, like /verify 2, or the last reply", takesText: true)) }
-        if Labs.on(.termLookup) { c.append(SlashCommand(name: "explain", help: "Explain a term from the question", takesText: true)) }
         c += [SlashCommand(name: "send", help: "Send the answers (asks first)", takesText: false),
               SlashCommand(name: "back", help: "Send the question back with a reason", takesText: true)]
         return c
@@ -59,10 +58,6 @@ extension CallModel {
                 done(); verifyOption(qi, n - 1)
             } else if let m = threads[qi].last(where: { !$0.mine && $0.action == nil && !$0.failed }) { done(); verifyReply(qi, splitPick(m.text, call: self).0) }
             else { flash = "Say which option to verify, like /verify 2." }
-        case "explain":
-            guard !arg.isEmpty else { flash = "Say what to explain, like /explain \(Terms.find(request.questions[qi]).first ?? "Redis")."; return true }
-            done()
-            sendChat(qi, "Explain \(arg)", body: "Explain \"\(arg)\" as used in this question in at most three sentences, by its title if it is a ticket or finding. Look it up in the transcript and code; say so if you cannot find it.")
         case "send": done(); _ = perform("propose", ["kind": "send_answers"])
         case "back": done(); _ = perform("propose", ["kind": "send_back", "q": qi + 1, "reason": arg])
         default: return false

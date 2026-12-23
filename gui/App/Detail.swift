@@ -278,7 +278,6 @@ struct QuestionView: View {
                     if parts.count > 1 {
                         MarkdownView(text: parts[1].trimmingCharacters(in: .whitespacesAndNewlines))
                     }
-                    TermChips(call: call, i: i)
                     Slot(.question(call, i))
                     ForEach(0..<question.options.count, id: \.self) { oi in
                         OptionCard(call: call, i: i, oi: oi, compact: compact, maxPreview: geo.size.height * 0.4)
