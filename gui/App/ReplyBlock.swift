@@ -53,10 +53,10 @@ struct ReplyChipsView: View {
         FlowRow(spacing: 6) {
             ForEach(chips) { c in
                 Button { animate { call.runChip(i, c) } } label: {
-                    HStack(spacing: 4) { Image(systemName: c.say == nil ? "wand.and.stars" : "text.bubble"); Text(c.label).lineLimit(1) }
+                    HStack(spacing: 4) { Image(systemName: c.say == nil ? "wand.and.stars" : "text.bubble"); Text(c.label).lineLimit(2).multilineTextAlignment(.leading) }
                         .font(.caption.weight(.semibold)).padding(.horizontal, 9).padding(.vertical, 4)
-                        .foregroundColor(T.accent).background(Capsule().fill(T.accent.opacity(0.08)))
-                        .overlay(Capsule().stroke(T.accent.opacity(0.5))).hoverTint(12)
+                        .foregroundColor(T.accent).background(RoundedRectangle(cornerRadius: 12).fill(T.accent.opacity(0.08)))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(T.accent.opacity(0.5))).hoverTint(12)
                 }.buttonStyle(.plain).pointer()
             }
         }
@@ -66,11 +66,18 @@ struct ReplyChipsView: View {
 /// Lays children out left to right, wrapping to new lines.
 struct FlowRow: Layout {
     var spacing: CGFloat = 6
+
+    /// Its own size, or squeezed into the row when it is wider than that.
+    private func size(_ s: LayoutSubview, _ w: CGFloat) -> CGSize {
+        let own = s.sizeThatFits(.unspecified)
+        return own.width > w ? s.sizeThatFits(ProposedViewSize(width: w, height: nil)) : own
+    }
+
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let w = proposal.width ?? .infinity
         var x: CGFloat = 0, y: CGFloat = 0, line: CGFloat = 0, maxX: CGFloat = 0
         for s in subviews {
-            let sz = s.sizeThatFits(.unspecified)
+            let sz = size(s, w)
             if x > 0 && x + sz.width > w { x = 0; y += line + spacing; line = 0 }
             x += sz.width + spacing; line = max(line, sz.height); maxX = max(maxX, x - spacing)
         }
@@ -79,8 +86,8 @@ struct FlowRow: Layout {
     func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         var x = b.minX, y = b.minY, line: CGFloat = 0
         for s in subviews {
-            let sz = s.sizeThatFits(.unspecified)
-            if x > b.minX && x + sz.width > b.maxX { x = b.minX; y += line + spacing; line = 0 }
+            let sz = size(s, b.width)
+            if x > b.minX && x + sz.width > b.maxX + 0.5 { x = b.minX; y += line + spacing; line = 0 }
             s.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(sz))
             x += sz.width + spacing; line = max(line, sz.height)
         }
@@ -97,13 +104,13 @@ struct ConfidenceView: View {
         let dissent = block["dissent"] as? String ?? ""
         if ["high", "medium", "low"].contains(level) {
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
+                FlowRow(spacing: 6) {
                     Image(systemName: level == "high" ? "gauge.with.dots.needle.67percent" : level == "medium" ? "gauge.with.dots.needle.50percent" : "gauge.with.dots.needle.0percent")
                     Text("Assistant's confidence: \(level)").fontWeight(.semibold)
                     if level == "low" && call.live { LinkButton(title: "Ask the advisor") { call.askAdvisor(i) } }
                 }.font(.caption).foregroundColor(level == "low" ? T.note : T.muted)
                 if !dissent.isEmpty {
-                    Text("Strongest case against: " + dissent).font(.caption).foregroundColor(T.muted).fixedSize(horizontal: false, vertical: true)
+                    Text(inlineMarkdown("Strongest case against: " + dissent)).font(.caption).foregroundColor(T.muted).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }

@@ -77,7 +77,7 @@ struct MapButton: View {
     let i: Int
     var body: some View {
         LabPopover(title: "Map it out", icon: "point.3.connected.trianglepath.dotted", help: "Draw where each option leads", onOpen: { st.draw(call, i) }) {
-            MapPanel(call: call, st: st, i: i).frame(width: 820, height: 580)
+            MapPanel(call: call, st: st, i: i).frame(width: st.lanes[i] == nil ? 300 : 820, height: st.lanes[i] == nil ? 90 : 580)
         }
     }
 }
@@ -142,7 +142,7 @@ struct MapPanel: View {
     func box(_ e: MapEffect) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 7) {
             Image(systemName: icon(e.tone)).foregroundColor(tint(e.tone)).accessibilityLabel(e.tone.rawValue)
-            Text(e.text).fixedSize(horizontal: false, vertical: true)
+            Text(inlineMarkdown(e.text)).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
         .font(.callout).padding(.horizontal, 10).padding(.vertical, 7)

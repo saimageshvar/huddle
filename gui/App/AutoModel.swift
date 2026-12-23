@@ -26,7 +26,7 @@ struct CostMeter: View {
     var body: some View {
         if labs.enabled.contains(.autoModel) {
             Text(call.cost < 0.01 ? String(format: "$%.3f", call.cost) : String(format: "$%.2f", call.cost))
-                .font(.caption.monospacedDigit()).foregroundColor(T.muted)
+                .font(.caption.monospacedDigit()).foregroundColor(T.muted).fixedSize()
                 .help("What the assistant and the background checks have cost for this question so far, at API prices")
         }
     }

@@ -75,9 +75,9 @@ struct MissingCard: View {
                 ForEach(ideas) { x in
                     HStack(alignment: .top, spacing: 10) {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(x.answer).fontWeight(.medium)
-                            Text(x.why).font(.callout).foregroundColor(T.muted)
-                            if !x.cost.isEmpty { Text("Gives up: " + x.cost).font(.caption).foregroundColor(T.muted) }
+                            Text(inlineMarkdown(x.answer)).fontWeight(.medium)
+                            Text(inlineMarkdown(x.why)).font(.callout).foregroundColor(T.muted)
+                            if !x.cost.isEmpty { Text(inlineMarkdown("Gives up: " + x.cost)).font(.caption).foregroundColor(T.muted) }
                         }.fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 4)
                         let used = call.q[i].picked.contains(call.otherIndex(i)) && call.q[i].other == x.answer

@@ -221,9 +221,11 @@ struct WarningList: View {
                 ForEach(ws) { s in
                     HStack(alignment: .top, spacing: 10) {
                         Image(systemName: "exclamationmark.triangle.fill").foregroundColor(T.note)
-                        Text(s.w.text).fixedSize(horizontal: false, vertical: true)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(inlineMarkdown(s.w.text)).fixedSize(horizontal: false, vertical: true)
+                            if let l = s.w.fixLabel, call.live { LinkButton(title: l) { animate { call.applyWarning(s.id) } } }
+                        }
                         Spacer(minLength: 8)
-                        if let l = s.w.fixLabel, call.live { LinkButton(title: l) { animate { call.applyWarning(s.id) } } }
                         Button { call.dismissWarning(s.id) } label: { Image(systemName: "xmark").font(.caption) }.buttonStyle(.plain).pointer().help("Dismiss")
                     }
                     .padding(10)

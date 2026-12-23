@@ -85,7 +85,7 @@ struct PrecedentCard: View {
                     ForEach(ps) { p in
                         VStack(alignment: .leading, spacing: 2) {
                             Text("You chose “\(p.answer)”").fontWeight(.medium)
-                            Text("for “\(p.question)” · \(p.repo) · \(p.time.formatted(date: .abbreviated, time: .omitted))")
+                            Text("for “\(p.question.replacingOccurrences(of: "`", with: ""))” · \(p.repo) · \(p.time.formatted(date: .abbreviated, time: .omitted))")
                                 .font(.caption).foregroundColor(T.muted).lineLimit(2)
                             if !p.note.isEmpty { Text("Note: " + p.note).font(.caption).foregroundColor(T.muted).lineLimit(2) }
                         }

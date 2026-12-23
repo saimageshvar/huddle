@@ -125,8 +125,8 @@ struct CouncilCard: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(councillors[k].name + " picks " + (v.picks.isEmpty ? "none of these" : v.picks.map { "\($0 + 1). \(cleanLabel(call.request.questions[i].options[$0].label).0)" }.joined(separator: ", "))).fontWeight(.medium)
                                 Text(councillors[k].role.prefix(1).uppercased() + councillors[k].role.dropFirst()).font(.caption).foregroundColor(T.muted)
-                                Text(v.reason).font(.callout)
-                                if !v.worry.isEmpty { Text("Would change my mind: " + v.worry).font(.caption).foregroundColor(T.muted) }
+                                Text(inlineMarkdown(v.reason)).font(.callout)
+                                if !v.worry.isEmpty { Text(inlineMarkdown("Would change my mind: " + v.worry)).font(.caption).foregroundColor(T.muted) }
                             }.fixedSize(horizontal: false, vertical: true)
                         } else if st.busy(i) { Text(councillors[k].name).fontWeight(.medium); Text(councillors[k].role).foregroundColor(T.muted); ProgressView().controlSize(.mini) }
                         else { Text(councillors[k].name + " did not answer").foregroundColor(T.muted) }

@@ -109,7 +109,7 @@ struct BriefCard: View {
                             HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Reading the conversation…").foregroundColor(T.muted) }
                         }
                         ForEach(Array(pts.enumerated()), id: \.offset) { _, p in
-                            HStack(alignment: .top, spacing: 6) { Text("•"); Text(p.text).fixedSize(horizontal: false, vertical: true) }.font(.callout)
+                            HStack(alignment: .top, spacing: 6) { Text("•"); Text(inlineMarkdown(p.text)).fixedSize(horizontal: false, vertical: true) }.font(.callout)
                         }
                     }
                     if let e = b.error { HStack(spacing: 8) { Text(e).foregroundColor(T.muted); LinkButton(title: "Try again") { call.startBrief(force: true) } }.font(.caption) }
@@ -127,6 +127,7 @@ struct StoryHeader: View {
     @ObservedObject var call: CallModel
     @ObservedObject var labs = Labs.shared
     @StateObject private var open = Flag(true)
+    @StateObject private var whole = Flag()
     var body: some View {
         if labs.enabled.contains(.storySoFar), let b = call.brief, b.loading || b.story != nil {
             VStack(alignment: .leading, spacing: 6) {
@@ -140,7 +141,8 @@ struct StoryHeader: View {
                     }.font(.caption).foregroundColor(T.muted).contentShape(Rectangle())
                 }.buttonStyle(.plain).pointer()
                 if open.on, let st = b.story {
-                    Text(st).font(.callout).fixedSize(horizontal: false, vertical: true).transition(.opacity)
+                    Text(inlineMarkdown(st)).font(.callout).lineLimit(whole.on ? nil : 5).fixedSize(horizontal: false, vertical: true).transition(.opacity)
+                    if st.count > 200 { LinkButton(title: whole.on ? "Show less" : "Show all") { withAnimation(Motion.quick) { whole.on.toggle() } } }
                 }
             }
             .padding(.horizontal, 16).padding(.vertical, 8)

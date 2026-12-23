@@ -50,7 +50,7 @@ struct TermChips: View {
             let terms = Terms.find(call.request.questions[i])
             if !terms.isEmpty {
                 FlowRow(spacing: 6) {
-                    Text("Explain:").font(.caption).foregroundColor(T.muted)
+                    Text("Explain:").font(.caption).foregroundColor(T.muted).padding(.vertical, 3)
                     ForEach(terms, id: \.self) { t in TermChip(call: call, term: t) }
                 }
             }

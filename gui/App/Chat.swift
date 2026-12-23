@@ -33,12 +33,17 @@ struct ChatPane: View {
 
     var header: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) { title; if !zoomed { pickers }; Spacer(minLength: 8); tools }
-            VStack(spacing: 8) {
-                HStack(spacing: 8) { title; Spacer(); tools }
-                if !zoomed { HStack(spacing: 8) { pickers; Spacer() } }
-            }
+            HStack(spacing: 8) { title; if !zoomed { pickers }; Spacer(minLength: 8); tools() }
+            twoRows(short: false)
+            twoRows(short: true)
         }.padding(.horizontal, 16).padding(.vertical, 8)
+    }
+
+    func twoRows(short: Bool) -> some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) { title; Spacer(minLength: 0); tools(short: short) }
+            if !zoomed { HStack(spacing: 8) { pickers; Spacer(minLength: 0) } }
+        }
     }
 
     var title: some View {
@@ -48,13 +53,13 @@ struct ChatPane: View {
         }
     }
 
-    var tools: some View {
+    func tools(short: Bool = false) -> some View {
         HStack(spacing: 8) {
             if labs.enabled.contains(.compare) && call.live && call.request.questions[i].options.count > 1 {
                 Button { call.compareOptions(i) } label: {
-                    HStack(spacing: 5) { Image(systemName: "tablecells"); Text("Compare") }
+                    HStack(spacing: 5) { Image(systemName: "tablecells"); if !short { Text("Compare") } }
                         .padding(.horizontal, 9).padding(.vertical, 6).overlay(RoundedRectangle(cornerRadius: 8).stroke(T.border)).hoverTint()
-                }.buttonStyle(.plain).pointer().disabled(busy).help("Ask for a side-by-side table of the options")
+                }.buttonStyle(.plain).pointer().disabled(busy).accessibilityLabel("Compare").help("Ask for a side-by-side table of the options")
             }
             if zoomed { pickers }
             Button { layout.zoomed.toggle() } label: {
@@ -63,7 +68,7 @@ struct ChatPane: View {
                     if zoomed { Text("Exit zoom") }
                 }.padding(.horizontal, 9).padding(.vertical, 6).overlay(RoundedRectangle(cornerRadius: 8).stroke(T.border)).hoverTint()
             }.buttonStyle(.plain).pointer().help(zoomed ? "Exit zoom" : "Zoom the chat")
-        }
+        }.fixedSize()
     }
 
     var pickers: some View { HStack(spacing: 8) { ModelPicker(call: call); CostMeter(call: call) } }
