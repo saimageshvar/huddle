@@ -12,7 +12,6 @@ struct ReviewView: View {
                 }
                 Text("Notes are drafted from your chats. Edit anything before sending.").foregroundColor(T.muted)
                 BulkFillButton(call: call)
-                Slot(.review(call))
                 NoteCheckBanner(call: call)
                 ForEach(0..<call.q.count, id: \.self) { i in ReviewRow(call: call, i: i) }
             }.padding(20).frame(maxWidth: 820, alignment: .leading)
@@ -73,7 +72,6 @@ struct ReviewRow: View {
                     DraftLink(call: call, i: i) { call.draftNote(i) }
                 }
             }
-            Slot(.reviewRow(call, i))
         }
         .padding(14)
         .overlay(RoundedRectangle(cornerRadius: 10)

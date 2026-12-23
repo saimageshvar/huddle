@@ -87,7 +87,6 @@ final class CallModel: ObservableObject, Identifiable {
     var checkedSig: [Int: String] = [:]
     var labStates: [ObjectIdentifier: AnyObject] = [:]
     /// Labs that have let a response go, by the response they saw.
-    var cleared: [String: String] = [:]
     @Published var warnings: [SourcedWarning] = []
     /// Warnings the user closed, by question, with the answer they closed them on.
     @Published var waved: [Int: [(answer: String, w: AnswerWarning)]] = [:]
@@ -559,7 +558,6 @@ final class Store: ObservableObject {
         c.respondHandler = { [weak self, weak c] r in if let c { self?.respond(c, r) } }
         calls.append(c)
         if selected == nil { selected = c.id }
-        Labs.shared.active.forEach { $0.arrived(self, c) }
         onArrival?()
         onChange?()
     }
@@ -572,7 +570,7 @@ final class Store: ObservableObject {
     }
 
     func respond(_ c: CallModel, _ r: Response) {
-        guard c.live, !held(c, r) else { return }
+        guard c.live else { return }
         let r = c.outgoing(r)
         guard var data = try? JSONEncoder().encode(r) else { return }
         data.append(10)
@@ -580,8 +578,6 @@ final class Store: ObservableObject {
         shutdown(c.fd, SHUT_RDWR)
         startWatch(c, r)
         Precedents.record(c, r)
-        Decisions.shared.record(c, r)
-        Labs.shared.active.forEach { $0.sent(self, c, r) }
         c.state = .answered
         c.stopAgent()
         remove(c)
@@ -605,14 +601,12 @@ final class Store: ObservableObject {
     func cancel(fd: Int32) {
         guard let c = calls.first(where: { $0.fd == fd && $0.live }) else { return }
         c.stopAgent()
-        Labs.shared.active.forEach { $0.left(self, c) }
         if c.late { remove(c); return }
         c.state = .cancelled
         onChange?()
     }
 
     func quitAll() {
-        Labs.shared.active.forEach { $0.quitting(self) }
         for c in calls { c.stopAgent(); if c.live { shutdown(c.fd, SHUT_RDWR) } }
     }
 

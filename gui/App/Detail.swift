@@ -148,7 +148,6 @@ struct DetailView: View {
                 Text("\(call.answeredCount) of \(call.q.count) answered").foregroundColor(T.muted)
             }
             Spacer()
-            Slot(.footer(call))
             if call.single {
                 PrimaryButton(title: call.answeredCount > 0 ? "Send answer →" : "Send without answering →", enabled: call.live) {
                     store.respond(call, call.answerResponse())
@@ -394,7 +393,7 @@ struct OptionCard: View {
         let multi = call.request.questions[i].multiSelect ?? false
         let on = call.q[i].picked.contains(oi)
         let open = call.q[i].previewOpen == oi
-        let (label, recommended) = call.shownLabel(i, o.label)
+        let (label, recommended) = cleanLabel(o.label)
         let focused = call.kbFocus[i] == oi
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 10) {

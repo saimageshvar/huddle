@@ -146,9 +146,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     static let silent = ProcessInfo.processInfo.environment["HUDDLE_SILENT"] == "1"
 
-    /// Brings the window forward without taking the keyboard, unless a lab asks to wait.
+    /// Brings the window forward without taking the keyboard.
     func raise() {
-        guard !Labs.shared.active.contains(where: { $0.holdsRaise(self) }) else { return }
         NSApp.setActivationPolicy(.regular)
         window.orderFrontRegardless()
     }
@@ -204,7 +203,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         if !CommandLine.arguments.contains("--quiet") { DispatchQueue.main.async { [weak self] in self?.openWindow() } }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
             guard let self else { return e }
-            return Labs.shared.active.contains { $0.key(self, e) } || self.mainlineKey(e) ? nil : e
+            return self.mainlineKey(e) ? nil : e
         }
         installEditMenu()
         pruneCalls()

@@ -2,14 +2,12 @@ import SwiftUI
 
 /// Where a lab can add something to the window.
 enum LabSlot {
-    case header(Store, CallModel), question(CallModel, Int), option(CallModel, Int, Int), tools(CallModel, Int), answers(CallModel, Int), footer(CallModel)
-    case chatTools(CallModel, Int), chatTop(CallModel, Int), reply(CallModel, Int, ChatMsg)
-    case review(CallModel), reviewRow(CallModel, Int)
-    case inbox(Store), inboxRow(Store, CallModel), home(Store), overlay(Store), window(Store, CallModel)
+    case header(Store, CallModel), question(CallModel, Int), option(CallModel, Int, Int), tools(CallModel, Int), answers(CallModel, Int)
+    case inboxRow(Store, CallModel)
 }
 
 enum LabGroup: String, CaseIterable {
-    case decide = "Deciding", understand = "Understanding", send = "Sending", inbox = "Inbox", memory = "Memory", speed = "Speed"
+    case decide = "Deciding", understand = "Understanding", inbox = "Inbox", speed = "Speed"
 }
 
 /// A lab that lives in one file of App/Features. build.sh lists the files, so deleting a file removes its lab.
@@ -19,31 +17,13 @@ protocol LabFeature {
     var blurb: String { get }
     var group: LabGroup { get }
     var usesTokens: Bool { get }
-    /// Records answered questions in ~/.huddle/decisions.jsonl while this lab is on.
-    var usesDecisions: Bool { get }
-    /// Added to the assistant's instructions while the lab is on.
-    var prompt: String? { get }
-    /// Holds with a lower number are asked first.
-    var holdOrder: Int { get }
     func view(_ slot: LabSlot) -> AnyView?
-    func arrived(_ store: Store, _ call: CallModel)
-    /// The question was closed without an answer from here.
-    func left(_ store: Store, _ call: CallModel)
-    /// True keeps the response back; send it later with `release`.
-    func holds(_ store: Store, _ call: CallModel, _ r: Response) -> Bool
     func amend(_ call: CallModel, _ r: Response) -> Response
-    func sent(_ store: Store, _ call: CallModel, _ r: Response)
     func chatContext(_ call: CallModel, _ i: Int) -> String
-    func key(_ app: AppDelegate, _ e: NSEvent) -> Bool
     func tick(_ store: Store)
-    /// The app is about to close; the hooks are still listening.
-    func quitting(_ store: Store)
-    /// True leaves the window where it is when a question arrives or nags.
-    func holdsRaise(_ app: AppDelegate) -> Bool
     /// True keeps a waiting question out of the count, the nag and the blinking icon.
     func silences(_ call: CallModel) -> Bool
     func order(_ calls: [CallModel]) -> [CallModel]
-    func hidesRecommended(_ call: CallModel, _ i: Int) -> Bool
     func reword(_ call: CallModel, _ i: Int) -> Question?
     /// Parsed Markdown with its links, when a lab has it ready.
     func blocks(_ text: String, _ linkRoot: String?) -> [MDBlock]?
@@ -52,23 +32,12 @@ protocol LabFeature {
 extension LabFeature {
     var id: String { String(describing: type(of: self)) }
     var usesTokens: Bool { false }
-    var usesDecisions: Bool { false }
-    var prompt: String? { nil }
-    var holdOrder: Int { 50 }
     func view(_ slot: LabSlot) -> AnyView? { nil }
-    func arrived(_ store: Store, _ call: CallModel) {}
-    func left(_ store: Store, _ call: CallModel) {}
-    func holds(_ store: Store, _ call: CallModel, _ r: Response) -> Bool { false }
     func amend(_ call: CallModel, _ r: Response) -> Response { r }
-    func sent(_ store: Store, _ call: CallModel, _ r: Response) {}
     func chatContext(_ call: CallModel, _ i: Int) -> String { "" }
-    func key(_ app: AppDelegate, _ e: NSEvent) -> Bool { false }
     func tick(_ store: Store) {}
-    func quitting(_ store: Store) {}
-    func holdsRaise(_ app: AppDelegate) -> Bool { false }
     func silences(_ call: CallModel) -> Bool { false }
     func order(_ calls: [CallModel]) -> [CallModel] { calls }
-    func hidesRecommended(_ call: CallModel, _ i: Int) -> Bool { false }
     func reword(_ call: CallModel, _ i: Int) -> Question? { nil }
     func blocks(_ text: String, _ linkRoot: String?) -> [MDBlock]? { nil }
 
@@ -118,35 +87,9 @@ extension CallModel {
 
     /// The question as shown, which a lab may have reworded; the original text always goes back to the agent.
     func shown(_ i: Int) -> Question { Labs.shared.active.lazy.compactMap { $0.reword(self, i) }.first ?? request.questions[i] }
-
-    func shownLabel(_ i: Int, _ label: String) -> (String, Bool) {
-        let (l, rec) = cleanLabel(label)
-        return (l, rec && !Labs.shared.active.contains { $0.hidesRecommended(self, i) })
-    }
-}
-
-extension Response {
-    var fingerprint: String {
-        let e = JSONEncoder()
-        e.outputFormatting = .sortedKeys
-        return (try? e.encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? ""
-    }
 }
 
 extension Store {
-    /// Sends a response a lab was holding; other labs may still hold it. An answer changed while it was held starts over.
-    func release(_ f: any LabFeature, _ c: CallModel, _ r: Response) {
-        let now = c.answerResponse()
-        if r.kind == "answer", now.fingerprint != r.fingerprint { respond(c, now); return }
-        c.cleared[f.id] = r.fingerprint
-        respond(c, r)
-    }
-
-    func held(_ c: CallModel, _ r: Response) -> Bool {
-        let print = r.fingerprint
-        return Labs.shared.active.sorted { $0.holdOrder < $1.holdOrder }.contains { c.cleared[$0.id] != print && $0.holds(self, c, r) }
-    }
-
     var ordered: [CallModel] { Labs.shared.active.reduce(calls) { $1.order($0) } }
 }
 

@@ -15,12 +15,10 @@ struct RootView: View {
                         Image(systemName: "tray").font(.system(size: 34, weight: .light))
                         Text("Nothing waiting").font(.title3).fontWeight(.medium).foregroundColor(T.ink)
                         Text("Questions from your Claude sessions land here.")
-                        Slot(.home(store))
                     }.foregroundColor(T.muted).frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            if let c = store.current { SendBackLayer(store: store, call: c); Slot(.window(store, c)).id(c.id) }
-            Slot(.overlay(store))
+            if let c = store.current { SendBackLayer(store: store, call: c) }
         }.background(T.page)
     }
 }
@@ -37,7 +35,6 @@ struct Sidebar: View {
                     .padding(.horizontal, 8).padding(.vertical, 2)
                     .overlay(Capsule().stroke(T.border))
             }.padding(.horizontal, 16).frame(height: LayoutState.barHeight)
-            Slot(.inbox(store))
             ScrollView {
                 VStack(spacing: 0) {
                     ForEach(store.ordered) { c in InboxRow(store: store, call: c).transition(.opacity) }
