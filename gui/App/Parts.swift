@@ -159,12 +159,20 @@ struct Disclosure: View {
     }
 }
 
+private struct AnyInsettableShape: InsettableShape {
+    private let draw: (CGRect) -> Path
+    private var by: CGFloat = 0
+    init<S: InsettableShape>(_ s: S) { draw = { s.path(in: $0) } }
+    func path(in r: CGRect) -> Path { draw(r.insetBy(dx: by, dy: by)) }
+    func inset(by d: CGFloat) -> AnyInsettableShape { var c = self; c.by += d; return c }
+}
+
 /// The round or square mark of an option: a grey outline, or solid blue with a tick.
 struct Marker: View {
     let on: Bool
     let multi: Bool
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: multi ? 5 : 9)
+        let shape = multi ? AnyInsettableShape(RoundedRectangle(cornerRadius: 5)) : AnyInsettableShape(Circle())
         ZStack {
             if on {
                 shape.fill(T.accent)

@@ -140,8 +140,10 @@ struct StoryHeader: View {
                 }
                 if open.on, let st = b.story {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(inlineMarkdown(st)).type(.small).foregroundColor(T.muted).lineLimit(whole.on ? nil : 5)
-                            .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        let text = Text(inlineMarkdown(st)).type(.small).foregroundColor(T.muted).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        if whole.on {
+                            ScrollView { text.frame(maxWidth: .infinity, alignment: .leading) }.frame(maxHeight: 180).fixedSize(horizontal: false, vertical: true)
+                        } else { text.lineLimit(5) }
                         if st.count > 200 { LinkButton(title: whole.on ? "Show less" : "Show all") { withAnimation(Motion.quick) { whole.on.toggle() } } }
                     }.padding(.leading, 17).transition(.opacity)
                 }

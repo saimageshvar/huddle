@@ -346,7 +346,7 @@ struct MsgView: View {
                 if done { Image(systemName: "checkmark") }
                 Text(done ? "Selected: \(names)" : "Select \(names)").multilineTextAlignment(.leading)
             }
-            .font(.system(size: 12, weight: .medium)).foregroundColor(T.link).contentShape(Rectangle())
+            .font(.system(size: 12, weight: .medium)).foregroundColor(done ? T.muted : T.link).contentShape(Rectangle())
         }.buttonStyle(Unfaded()).disabled(done).pointer(active: !done)
     }
 

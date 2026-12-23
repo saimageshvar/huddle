@@ -180,7 +180,7 @@ struct CodeBlock: View {
         ZStack(alignment: .topTrailing) {
             ScrollView(.horizontal, showsIndicators: false) {
                 Text(code).font(.system(.callout, design: .monospaced)).fixedSize().textSelection(.enabled)
-                    .padding(.horizontal, 12).padding(.top, 28).padding(.bottom, 10)
+                    .padding(.horizontal, 12).padding(.vertical, 10)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             Button {
@@ -188,8 +188,8 @@ struct CodeBlock: View {
                 NSPasteboard.general.setString(code, forType: .string)
             } label: {
                 HStack(spacing: 4) { Image(systemName: "doc.on.doc"); Text("Copy") }
-                    .font(.system(size: 11, weight: .medium)).foregroundColor(T.muted).padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(T.pop))
+                    .font(.system(size: 11, weight: .medium)).foregroundColor(T.muted).padding(.horizontal, 8).padding(.vertical, 5)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(Tint.gray.bg))
             }.buttonStyle(.plain).padding(4)
             .opacity(hover.on ? 1 : 0)
             .accessibilityLabel("Copy code")
@@ -203,17 +203,20 @@ struct TableBlock: View {
     let table: MDTable
     var body: some View {
         let cols = max(table.header.count, table.rows.map { $0.count }.max() ?? 0)
-        ScrollView(.horizontal, showsIndicators: false) {
-            Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
-                GridRow {
-                    ForEach(0..<cols, id: \.self) { c in
-                        cell(c < table.header.count ? table.header[c] : AttributedString(""), bold: true, first: c == 0, ruled: !table.rows.isEmpty)
-                    }
+        // Up to three columns wrap to the pane; more would be too thin to read, so they scroll.
+        if cols <= 3 { grid(cols) } else { ScrollView(.horizontal, showsIndicators: false) { grid(cols) } }
+    }
+
+    func grid(_ cols: Int) -> some View {
+        Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
+            GridRow {
+                ForEach(0..<cols, id: \.self) { c in
+                    cell(c < table.header.count ? table.header[c] : AttributedString(""), bold: true, first: c == 0, ruled: !table.rows.isEmpty)
                 }
-                ForEach(Array(table.rows.enumerated()), id: \.offset) { n, r in
-                    GridRow {
-                        ForEach(0..<cols, id: \.self) { c in cell(c < r.count ? r[c] : AttributedString(""), bold: false, first: c == 0, ruled: n + 1 < table.rows.count) }
-                    }
+            }
+            ForEach(Array(table.rows.enumerated()), id: \.offset) { n, r in
+                GridRow {
+                    ForEach(0..<cols, id: \.self) { c in cell(c < r.count ? r[c] : AttributedString(""), bold: false, first: c == 0, ruled: n + 1 < table.rows.count) }
                 }
             }
         }
