@@ -19,12 +19,6 @@ func testSideLabs() {
     expect(c.runSlash(0, "/verify 9") && c.flash?.contains("1 to 3") == true && c.threads[0].last?.mine != true, "/verify with a wrong number says so")
     expect(!c.runSlash(0, "/etc/hosts looks odd"), "a path is a normal message")
 
-    var qs = twoQuestions
-    qs[1].options[0].label = "Lint (Recommended)"; qs[1].options[1].label = "Unit tests (Recommended)"
-    let (d, _) = openCall(store, makeRequest(qs, session: "d"))
-    d.fillRecommended()
-    expect(d.q[0].picked == [0] && d.q[1].picked == [0, 1], "every recommended choice on a choose-any question")
-    expect(d.threads[1].contains { $0.action != nil }, "with the Undo in that question's chat")
 
     let chips = ["chips": [["label": "Go on", "say": "go"], ["label": "Pick", "tool": "select_options"]]]
     expect(replyChips(chips).map(\.id) == replyChips(chips).map(\.id), "chips keep their identity between redraws")

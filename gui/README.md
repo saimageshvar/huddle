@@ -19,7 +19,7 @@ No SwiftUI `@State` (the Command Line Tools lack the macro plugin): state lives 
 ## Settings and Labs
 
 Settings (⌘, or the menu-bar menu) has General (assistant model and effort), My rules,
-and Labs: 22 experimental features, each off until you switch it on. Nothing needs a
+and Labs: 21 experimental features, each off until you switch it on. Nothing needs a
 restart: interface flags apply at once, flags that change the assistant's behaviour reach it as a
 `<huddle_labs>` block on your next chat message (a resumed session keeps its first system prompt),
 and background ones start or stop with the switch.
@@ -27,7 +27,7 @@ and background ones start or stop with the switch.
 Background checks (push back, you should know, story so far) run as one-shot `claude -p` calls outside the chat session: no MCP servers, no
 saved session, structured output, Haiku unless noted. They never add to the chat's history.
 
-These 14 are built into the side chat:
+These 13 are built into the side chat:
 
 | Lab | What it does | Model calls |
 |---|---|---|
@@ -44,7 +44,6 @@ These 14 are built into the side chat:
 | Story so far | Three lines pinned above the chat | shares You should know |
 | Auto model and cost | Per-call model by difficulty; cost meter | none extra |
 | Slash commands | `/` lists commands above the composer | none |
-| Bulk answers | Answers across questions in one turn; Review fills Recommended | in chat |
 
 A warning (push back, cross-question) shows only while the answers it was made for are
 unchanged, and only when the words it quotes are found in the chat, the question or the transcript.

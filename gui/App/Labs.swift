@@ -3,7 +3,7 @@ import SwiftUI
 /// Experimental side-pane features, each behind its own switch in Settings › Labs. All start off.
 enum Lab: String, CaseIterable, Identifiable {
     case intentChat, pushback, arrivalBrief, chips, ghostNote, crossQuestion, confidence, checkClaim
-    case prefMemory, compare, storySoFar, autoModel, slashPalette, bulkAnswers
+    case prefMemory, compare, storySoFar, autoModel, slashPalette
 
     var id: String { rawValue }
     var key: String { "lab." + rawValue }
@@ -23,7 +23,6 @@ enum Lab: String, CaseIterable, Identifiable {
         case .storySoFar: return "Story so far"
         case .autoModel: return "Auto model and cost"
         case .slashPalette: return "Slash commands"
-        case .bulkAnswers: return "Bulk answers"
         }
     }
 
@@ -42,7 +41,6 @@ enum Lab: String, CaseIterable, Identifiable {
         case .storySoFar: return "A three-line header on what the agent was doing and what led to this question."
         case .autoModel: return "Picks Haiku, Sonnet or Opus per question by how hard it looks, and shows what each chat cost."
         case .slashPalette: return "Type / in the chat to see what the assistant can do: pick, note, compare, verify and more."
-        case .bulkAnswers: return "\"Take the recommended answer everywhere except Q2\" in one message, with one Undo."
         }
     }
 
@@ -66,8 +64,6 @@ enum Lab: String, CaseIterable, Identifiable {
             return "- Cross-question checks: before you answer about one question, glance at the others in huddle_state. Say so briefly when an answer here conflicts with another question's answer, or when something the user said already answers another question (offer to fill it in)."
         case .confidence:
             return "- Confidence: whenever a reply recommends an option or a course of action, end it (after any PICK line, as the very last thing) with a fenced block that starts with ```huddle and holds JSON with \"confidence\": \"high\", \"medium\" or \"low\" (your honest estimate) and \"dissent\": the strongest argument against your recommendation in one sentence. Use one block for everything: add \"chips\" to the same JSON when suggested actions are on."
-        case .bulkAnswers:
-            return "- Bulk answers: when the user asks for answers across several questions at once (\"take your recommendations everywhere except Q2\", \"a for all of them\"), apply them all with the huddle tools in this one turn, passing q each time, then list what you set in one short line per question. The user gets one Undo for the whole turn."
         default: return nil
         }
     }
