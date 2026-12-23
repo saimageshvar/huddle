@@ -14,14 +14,12 @@ func testDecisionMap() {
     st.draw(c, 0)
     wait(110) { st.busy.isEmpty }
     expect(st.error[0] == nil, "no error: \(st.error[0] ?? "")")
-    let n = st.nodes[0] ?? []
-    if live { for x in n { print("  LIVE", String(repeating: "  ", count: x.column), x.tone, x.text) } }
+    let n = st.lanes[0] ?? []
+    if live { for l in n { print("  LIVE", l.name); for e in l.effects { print("   ", e.tone, e.text); e.then.forEach { print("       ", $0.tone, $0.text) } } } }
     else {
-        expect(n.filter { $0.column == 0 }.map(\.text) == ["1. Redis", "2. In memory"], "options in order; an unknown one is dropped")
-        for col in 0..<3 {
-            let ys = n.filter { $0.column == col }.map(\.y).sorted()
-            expect(zip(ys, ys.dropFirst()).allSatisfy { $1 - $0 >= MapPanel.box.height }, "no boxes overlap in column \(col)")
-        }
+        expect(n.map(\.name) == ["Redis", "In memory"], "options in order; an unknown one is dropped")
+        expect(n[1].effects.reduce(0) { $0 + $1.count(.bad) } == 3, "later effects count too")
+        c.select(0, 1)
     }
-    shot("map", MapPanel(st: st, i: 0), CGSize(width: 900, height: 420))
+    shot("map", MapPanel(call: c, st: st, i: 0), CGSize(width: 820, height: 580))
 }
