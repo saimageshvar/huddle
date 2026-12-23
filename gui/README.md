@@ -2,9 +2,9 @@
 
 Native macOS front end for huddle. The Go TUI is untouched.
 
-    ./gui/build.sh    # builds gui/Huddle.app: Huddle (the app) + huddle-hook (Foundation-only, starts in ~4 ms)
+    ./gui/build.sh    # builds gui/build.noindex/Huddle.app: Huddle (the app) + huddle-hook (Foundation-only, starts in ~4 ms)
 
-Use it: point the PreToolUse hook for AskUserQuestion at `gui/Huddle.app/Contents/MacOS/huddle-hook`,
+Use it: point the PreToolUse hook for AskUserQuestion at `gui/build.noindex/Huddle.app/Contents/MacOS/huddle-hook`,
 then `echo gui > ~/.huddle/ui` (or `HUDDLE_UI=gui`). Any other value delegates to the Go hook
 (`~/.local/bin/huddle hook`, override with `HUDDLE_TUI_BIN`).
 
@@ -15,3 +15,51 @@ Socket drops (Quit, crash, agent Esc): the call falls back to the built-in dialo
 Stage 1: inbox, questions, previews (plain text), notes, review, send back, timers, menu bar.
 Later: side-agent chat + model/effort pickers (stage 2); resize/zoom, pasted images, Markdown (stage 3).
 No SwiftUI `@State` (the Command Line Tools lack the macro plugin): state lives in ObservableObjects.
+
+## Settings and Labs
+
+Settings (⌘, or the menu-bar menu) has General (assistant model and effort), My rules,
+and Labs: 21 experimental features, each off until you switch it on. Nothing needs a
+restart: interface flags apply at once, flags that change the assistant's behaviour reach it as a
+`<huddle_labs>` block on your next chat message (a resumed session keeps its first system prompt),
+and background ones start or stop with the switch.
+
+Background checks (push back, you should know, story so far) run as one-shot `claude -p` calls outside the chat session: no MCP servers, no
+saved session, structured output, Haiku unless noted. They never add to the chat's history.
+
+These 13 are built into the side chat:
+
+| Lab | What it does | Model calls |
+|---|---|---|
+| Act on intent | One message can pick, write Something else and the note; one Undo for the turn | in chat |
+| Push back on my answer | Checks a pick or note 3 s after it changes; warning + one-click fix | Haiku, per change |
+| You should know | Easy-to-miss points when a question opens; short, low-stakes sets skip it (Check anyway) | Sonnet, once per call |
+| Suggested actions | Buttons under the newest reply, from a hidden ```huddle block | in chat |
+| Live suggested note | The newest reply's Note: section, offered in grey | none extra |
+| Cross-question checks | Conflicts between answers; tab warning | Haiku (shares push back) |
+| Confidence and dissent | The assistant's own confidence and the case against | in chat |
+| Verify a claim | Verify buttons on options and replies | in chat |
+| Remember my rules | `~/.huddle/rules.md`; new rules need your click | in chat |
+| Compare options | One Markdown table of the options | in chat |
+| Story so far | Three lines pinned above the chat | shares You should know |
+| Auto model and cost | Per-call model by difficulty; cost meter | none extra |
+| Slash commands | `/` lists commands above the composer | none |
+
+A warning (push back, cross-question) shows only while the answers it was made for are
+unchanged, and only when the words it quotes are found in the chat, the question or the transcript.
+
+### One file per lab
+
+The other 8 labs live in `App/Features`, one file each. Settings › Labs lists them by group with what
+they do; the ones marked "uses extra tokens" call the model, and only when you press their button.
+
+- To remove one, delete its file and its test in `Tests/Features`, or `git revert` its commits. `build.sh`
+  lists the files, so nothing else changes. No lab depends on another.
+- To add one, make a file whose type has the same name and conforms to `LabFeature`
+  (`App/LabFeature.swift` lists the places and moments a lab can hook into).
+
+## Tests
+
+    ./gui/test.sh                      # everything, off screen, about ten seconds
+    ./gui/test.sh Council --live       # one test against the real model
+    HUDDLE_SHOTS=/some/dir ./gui/test.sh   # also saves a picture of each lab

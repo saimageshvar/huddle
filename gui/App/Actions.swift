@@ -1,6 +1,9 @@
 import SwiftUI
 
-enum ConfirmKind { case sendAnswers, dismiss }
+enum ConfirmKind: Equatable {
+    case sendAnswers, dismiss, rule(String)
+    var outward: Bool { self == .sendAnswers || self == .dismiss }
+}
 
 struct ActionNote {
     var summary: String
@@ -10,6 +13,7 @@ struct ActionNote {
     var undone = false
     var confirm: ConfirmKind? = nil
     var resolution: String? = nil
+    var turn: Int? = nil
 }
 
 /// What the side agent can do in the app. Each change is applied at once and recorded in the chat with a way back; sending anything outward only ever happens from a click.
@@ -57,7 +61,7 @@ extension CallModel {
         return t.count > n ? String(t.prefix(n)) + "…" : t
     }
 
-    private func letter(_ i: Int) -> String { String(UnicodeScalar(UInt8(97 + i % 26))) }
+    private func letter(_ i: Int) -> String { "\(i + 1)" }
 
     private func intArg(_ a: [String: Any], _ k: String) -> Int? {
         if let n = a[k] as? Int { return n }
@@ -73,18 +77,18 @@ extension CallModel {
         return n - 1
     }
 
-    /// An option by letter ("b"), 1-based number ("2"), or its label; "other" is Something else.
+    /// An option by its number as shown ("2"), its label, or a legacy letter ("b"); "other" is Something else.
     private func optionIndex(_ qi: Int, _ raw: String) -> Int? {
         let t = raw.trimmingCharacters(in: CharacterSet(charactersIn: ") .")).lowercased()
         let opts = request.questions[qi].options
         if t == "other" || t == "something else" { return otherIndex(qi) }
+        if let n = Int(t) { return (1...opts.count).contains(n) ? n - 1 : nil }
         if t.count == 1, let v = t.unicodeScalars.first?.value, v >= 97, v < 123, Int(v) - 97 < opts.count { return Int(v) - 97 }
-        if let n = Int(t), (1...opts.count).contains(n) { return n - 1 }
         return opts.firstIndex { cleanLabel($0.label).0.lowercased() == t || $0.label.lowercased() == t }
     }
 
     private func lettersArg(_ a: [String: Any]) -> [String] {
-        let v = a["letters"] ?? a["letter"] ?? a["options"]
+        let v = a["options"] ?? a["option"] ?? a["letters"] ?? a["letter"]
         if let arr = v as? [Any] { return arr.map { String(describing: $0) } }
         if let one = v { return [String(describing: one)] }
         return []
@@ -98,14 +102,19 @@ extension CallModel {
         insertAction(note)
     }
 
+    func insertConfirm(_ note: ActionNote) { insertAction(note) }
+
     private func insertAction(_ note: ActionNote) {
         let qi = min(lastChatQ, threads.count - 1)
-        if note.confirm != nil {
-            for k in threads.indices { for j in threads[k].indices where threads[k][j].action?.confirm != nil && threads[k][j].action?.resolution == nil { threads[k][j].action?.resolution = "Replaced" } }
+        if note.confirm?.outward == true {
+            for k in threads.indices { for j in threads[k].indices where threads[k][j].action?.confirm?.outward == true && threads[k][j].action?.resolution == nil { threads[k][j].action?.resolution = "Replaced" } }
         }
         var m = ChatMsg(mine: false, text: "")
         m.action = note
-        if let i = threads[qi].lastIndex(where: { $0.live }) { threads[qi].insert(m, at: i) } else { threads[qi].append(m) }
+        if let i = threads[qi].lastIndex(where: { $0.live }) {
+            m.action?.turn = threads[qi][i].req
+            threads[qi].insert(m, at: i)
+        } else { threads[qi].append(m) }
     }
 
     func perform(_ name: String, _ a: [String: Any]) -> (ok: Bool, text: String) {
@@ -118,6 +127,7 @@ extension CallModel {
             withAnimation(Motion.quick) { sendBackOpen = false }
             return (true, "Applied.")
         case "undo_last": return undoLast()
+        case "remember_rule": return proposeRule(a)
         default: break
         }
         guard let qi = questionArg(a) else { return (false, "Rejected: no such question. Use q between 1 and \(q.count).") }
@@ -128,7 +138,7 @@ extension CallModel {
         case "select_options":
             let raw = lettersArg(a)
             let idx = raw.compactMap { optionIndex(qi, $0) }
-            guard !raw.isEmpty, idx.count == raw.count else { return (false, "Rejected: unknown option. Q\(qi + 1) has letters a to \(letter(opts.count - 1)) (1 to \(opts.count)) and other.") }
+            guard !raw.isEmpty, idx.count == raw.count else { return (false, "Rejected: unknown option. Q\(qi + 1) has options 1 to \(opts.count) and other.") }
             if !multi && idx.count > 1 { return (false, "Rejected: Q\(qi + 1) is single-select, so only one option can be picked.") }
             let mode = a["mode"] as? String ?? "replace"
             if multi {
@@ -175,7 +185,7 @@ extension CallModel {
             record((mode == "clear" ? "Cleared the note on Q" : mode == "append" ? "Added to the note on Q" : "Wrote the note on Q") + "\(qi + 1)", [(qi, before, q[qi])])
             return (true, "Applied. " + stateText())
         case "toggle_preview":
-            guard let l = lettersArg(["letters": a["letter"] ?? ""]).first, let oi = optionIndex(qi, l), oi < opts.count, opts[oi].preview != nil else { return (false, "Rejected: that option has no preview.") }
+            guard let l = lettersArg(["options": a["option"] ?? a["letter"] ?? ""]).first, let oi = optionIndex(qi, l), oi < opts.count, opts[oi].preview != nil else { return (false, "Rejected: that option has no preview.") }
             q[qi].previewOpen = (a["open"] as? Bool ?? (q[qi].previewOpen != oi)) ? oi : nil
             return (true, "Applied.")
         case "flag_send_back":
@@ -265,6 +275,7 @@ extension CallModel {
         switch n.confirm {
         case .sendAnswers: respondHandler?(answerResponse())
         case .dismiss: respondHandler?(Response(kind: "dismiss", answers: nil, annotations: nil, reason: nil))
+        case .rule(let r): Rules.shared.add(r)
         case nil: break
         }
     }
@@ -284,12 +295,14 @@ struct ActionRow: View {
                     if let r = n.resolution { Text(r).font(.caption).foregroundColor(T.muted) }
                     else if call.live {
                         LinkButton(title: "Cancel") { animate { call.resolveAction(i, msg.id, accept: false) } }
-                        LinkButton(title: n.confirm == .dismiss ? "Dismiss" : "Send") { call.resolveAction(i, msg.id, accept: true) }
+                        LinkButton(title: n.confirm == .dismiss ? "Dismiss" : n.confirm == .sendAnswers ? "Send" : "Remember") { call.resolveAction(i, msg.id, accept: true) }
                     }
                 } else if n.undone {
                     Text("Undone").font(.caption).foregroundColor(T.muted)
                 } else if call.live {
                     LinkButton(title: "↩ Undo") { animate { call.undoAction(i, msg.id) } }
+                    let n = call.turnUndoCount(i, msg.id)
+                    if n > 1 { LinkButton(title: "↩ Undo all \(n)") { animate { call.undoTurn(i, msg.id) } } }
                 }
             }
             .padding(.horizontal, 12).padding(.vertical, 8)

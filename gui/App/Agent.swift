@@ -3,9 +3,9 @@ import Darwin
 
 struct Prefs {
     static let models: [(id: String, name: String, note: String)] = [
-        ("opus", "Opus 5.5", "Deepest reasoning. Slowest."),
-        ("sonnet", "Sonnet 5.5", "Balanced. Good default."),
-        ("haiku", "Haiku 5.5", "Fastest. Fine for simple questions."),
+        ("opus", "Opus", "Deepest reasoning. Slowest."),
+        ("sonnet", "Sonnet", "Balanced. Good default."),
+        ("haiku", "Haiku", "Fastest. Fine for simple questions."),
     ]
     static let efforts = ["low", "medium", "high", "max"]
     static var model: String {
@@ -37,19 +37,24 @@ let claudePath: String? = {
     return FileManager.default.isExecutableFile(atPath: line) ? line : nil
 }()
 
-func agentPrompt(_ req: Request) -> String {
+/// The questions with their options and previews, as the assistant reads them.
+func questionsBlock(_ req: Request) -> String {
     var qs = ""
     for (i, q) in req.questions.enumerated() {
         let h = (q.header ?? "").isEmpty ? "Question \(i + 1)" : q.header!
         qs += "Q\(i + 1) [\(h)] (\(q.multiSelect == true ? "multi-select" : "single-select")): \(q.question)\n"
         for (j, o) in q.options.enumerated() {
-            let letter = String(UnicodeScalar(UInt8(97 + j % 26)))
-            qs += "   \(letter)) \(o.label)" + ((o.description ?? "").isEmpty ? "" : " - \(o.description!)") + "\n"
+            qs += "   \(j + 1)) \(o.label)" + ((o.description ?? "").isEmpty ? "" : " - \(o.description!)") + "\n"
             if let pv = o.preview, !pv.isEmpty {
-                qs += "      Preview shown to the user for \(letter):\n" + pv.split(separator: "\n", omittingEmptySubsequences: false).map { "      | " + $0 }.joined(separator: "\n") + "\n"
+                qs += "      Preview shown to the user for option \(j + 1):\n" + pv.split(separator: "\n", omittingEmptySubsequences: false).map { "      | " + $0 }.joined(separator: "\n") + "\n"
             }
         }
     }
+    return qs
+}
+
+func agentPrompt(_ req: Request) -> String {
+    let qs = questionsBlock(req)
     let core = promptResource("side").replacingOccurrences(of: "{{CWD}}", with: req.cwd).replacingOccurrences(of: "{{TRANSCRIPT}}", with: req.transcriptPath)
     let tools = hookBinary == nil ? "" : "\n\n" + promptResource("gui-tools").trimmingCharacters(in: .whitespacesAndNewlines)
     return core.trimmingCharacters(in: .whitespacesAndNewlines) + "\n\n" + promptResource("questions").replacingOccurrences(of: "{{QUESTIONS}}", with: qs) + tools
@@ -71,7 +76,7 @@ func promptResource(_ name: String) -> String {
 /// A headless `claude -p` over stream-json, one per question call, started on first use. It runs in its own
 /// process group so stopping it also takes down anything it spawned.
 final class SideAgent {
-    enum Kind { case delta, split, tool, waiting, done, error }
+    enum Kind { case delta, split, tool, waiting, done, error, cost }
     let model: String
     let effort: String
     private(set) var sessionId: String
@@ -239,6 +244,7 @@ final class SideAgent {
                 case "result":
                     lock.lock(); if !lifecycleSeen, !queue.isEmpty { queue.removeFirst() }; lock.unlock()
                     textSeen = false
+                    if let c = e["total_cost_usd"] as? Double { emit(req, .cost, String(c)) }
                     if e["is_error"] as? Bool == true { emit(req, .error, e["result"] as? String ?? "Error") } else { emit(req, .done, "") }
                     if let who = openAgents.values.first, e["is_error"] as? Bool != true {
                         waitingShown = true

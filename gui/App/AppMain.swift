@@ -18,6 +18,7 @@ func focusField(_ key: String) {
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
     let store = Store()
     var window: NSWindow!
+    var settingsWindow: NSWindow?
     var server: SocketServer!
     var status: NSStatusItem!
     var bag = Set<AnyCancellable>()
@@ -69,9 +70,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         }
         switch ch {
         case "n":
-            call.noteOpen.insert(t)
             reveal(questionPane: true, call)
-            focusField("q\(t).note")
+            call.openNote(t)
             return true
         case "c":
             reveal(questionPane: false, call)
@@ -143,6 +143,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         return true
     }
 
+    static let silent = ProcessInfo.processInfo.environment["HUDDLE_SILENT"] == "1"
+
+    /// Brings the window forward without taking the keyboard.
+    func raise() {
+        NSApp.setActivationPolicy(.regular)
+        window.orderFrontRegardless()
+    }
+
     static func field(_ key: String, in v: NSView?) -> PlaceholderTextView? {
         guard let v else { return nil }
         if let t = v as? PlaceholderTextView, t.key == key { return t }
@@ -175,25 +183,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         store.onChange = { [weak self] in self?.refreshStatus() }
         store.onArrival = { [weak self] in
-            NSSound(named: "Glass")?.play()
-            NSApp.setActivationPolicy(.regular)
-            self?.window.orderFrontRegardless()
+            if !Self.silent { NSSound(named: "Glass")?.play() }
+            self?.raise()
         }
         store.onNag = { [weak self] in
-            NSSound(named: "Glass")?.play()
+            if !Self.silent { NSSound(named: "Glass")?.play() }
             NSApp.setActivationPolicy(.regular)
             if NSApp.isActive == false { NSApp.requestUserAttention(.criticalRequest) }
-            self?.window.orderFrontRegardless()
+            self?.raise()
         }
         for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.updateBlink() }
         }
-        store.onEmpty = { [weak self] in self?.window.orderOut(nil); NSApp.setActivationPolicy(.accessory) }
+        store.onEmpty = { [weak self] in self?.window.orderOut(nil); self?.updatePolicy() }
         store.$selected.dropFirst().sink { [weak self] _ in self?.lastSwitch = Date() }.store(in: &bag)
         LayoutState.shared.$zoomed.sink { [weak self] z in self?.window.title = z ? "Huddle · chat zoomed" : "Huddle" }.store(in: &bag)
         refreshStatus()
         if !CommandLine.arguments.contains("--quiet") { DispatchQueue.main.async { [weak self] in self?.openWindow() } }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in (self?.mainlineKey(e) ?? false) ? nil : e }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
+            guard let self else { return e }
+            return self.mainlineKey(e) ? nil : e
+        }
         installEditMenu()
         pruneCalls()
     }
@@ -201,6 +211,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     /// An accessory app has no main menu, and without an Edit menu macOS never delivers ⌘C, ⌘V or ⌘Z to text fields.
     func installEditMenu() {
         let main = NSMenu()
+        let appItem = NSMenuItem()
+        main.addItem(appItem)
+        let app = NSMenu(title: "Huddle")
+        let settings = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        settings.target = self
+        app.addItem(settings)
+        app.addItem(.separator())
+        app.addItem(NSMenuItem(title: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"))
+        app.addItem(NSMenuItem(title: "Quit Huddle", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        appItem.submenu = app
         let editItem = NSMenuItem()
         main.addItem(editItem)
         let edit = NSMenu(title: "Edit")
@@ -235,7 +255,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         return true
     }
 
-    func windowShouldClose(_ sender: NSWindow) -> Bool { sender.orderOut(nil); NSApp.setActivationPolicy(.accessory); return false }
+    func windowShouldClose(_ sender: NSWindow) -> Bool { sender.orderOut(nil); updatePolicy(); return false }
+
+    /// A Dock icon and menu bar only while some window is showing, so Settings keeps focus when the inbox empties.
+    func updatePolicy() {
+        let visible = window.isVisible || settingsWindow?.isVisible == true
+        NSApp.setActivationPolicy(visible ? .regular : .accessory)
+    }
+
+    @objc func openSettings() {
+        if settingsWindow == nil {
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 860, height: 640), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+            w.title = "Huddle Settings"
+            w.backgroundColor = T.pageNS
+            w.isReleasedWhenClosed = false
+            w.delegate = self
+            w.contentView = FirstMouseHostingView(rootView: SettingsView())
+            w.center()
+            settingsWindow = w
+        }
+        NSApp.setActivationPolicy(.regular)
+        settingsWindow?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
 
     func applicationWillTerminate(_ n: Notification) { store.quitAll(); unlink(socketPath) }
 
@@ -308,6 +350,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         let open = NSMenuItem(title: "Open Huddle", action: #selector(openWindow), keyEquivalent: "")
         open.target = self
         menu.addItem(open)
+        let settings = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        settings.target = self
+        menu.addItem(settings)
         let quit = NSMenuItem(title: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quit.attributedTitle = rowTitle("Quit", "")
         menu.addItem(quit)
@@ -349,7 +394,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 }
 
-@main enum HuddleMain {
+#if !TESTING
+@main
+#endif
+enum HuddleMain {
     static func main() {
         let app = NSApplication.shared
         let delegate = AppDelegate()

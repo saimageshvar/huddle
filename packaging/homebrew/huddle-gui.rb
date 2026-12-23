@@ -10,7 +10,7 @@ class HuddleGui < Formula
 
   def install
     system "sh", "gui/build.sh"
-    prefix.install "gui/Huddle.app"
+    prefix.install "gui/build.noindex/Huddle.app"
     bin.install_symlink prefix/"Huddle.app/Contents/MacOS/huddle-hook" => "huddle-gui"
   end
 

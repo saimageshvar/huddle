@@ -34,15 +34,18 @@ struct Sidebar: View {
                 Text("\(store.waiting)").font(.callout)
                     .padding(.horizontal, 8).padding(.vertical, 2)
                     .overlay(Capsule().stroke(T.border))
-            }.padding(16)
+            }.padding(.horizontal, 16).frame(height: LayoutState.barHeight)
             ScrollView {
                 VStack(spacing: 0) {
-                    ForEach(store.calls) { c in InboxRow(store: store, call: c).transition(.opacity) }
-                }.animation(Motion.quick, value: store.calls.map(\.id))
+                    ForEach(store.ordered) { c in InboxRow(store: store, call: c).transition(.opacity) }
+                }.animation(Motion.quick, value: store.ordered.map(\.id))
             }
             Divider()
-            Text("Listening in the menu bar").font(.callout).foregroundColor(T.muted)
-                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).frame(height: LayoutState.footerHeight)
+            Button { (NSApp.delegate as? AppDelegate)?.openSettings() } label: {
+                HStack(spacing: 8) { Image(systemName: "gearshape.fill"); Text("Settings"); Spacer() }
+                    .padding(.horizontal, 10).padding(.vertical, 6).contentShape(Rectangle()).hoverTint(8)
+            }.buttonStyle(.plain).pointer().help("Settings and Labs (⌘,)")
+            .padding(.horizontal, 6).frame(height: LayoutState.barHeight)
         }.background(T.faint)
     }
 }
@@ -73,6 +76,7 @@ struct InboxRow: View {
                     Spacer(minLength: 4)
                     trailing
                 }
+                Slot(.inboxRow(store, call))
             }.padding(.horizontal, 12).padding(.vertical, 10)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

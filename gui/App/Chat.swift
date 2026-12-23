@@ -12,6 +12,7 @@ struct ChatPane: View {
     var zoomed = false
     @ObservedObject var prefs = PrefsObject.shared
     @ObservedObject var layout = LayoutState.shared
+    @ObservedObject var labs = Labs.shared
 
     @StateObject private var follow = FollowState()
 
@@ -22,37 +23,62 @@ struct ChatPane: View {
         VStack(spacing: 0) {
             header
             Divider()
+            StoryHeader(call: call)
             messages
             Divider()
+            SlashPalette(call: call, i: i)
             composer
         }.background(T.faint.opacity(0.5))
     }
 
     var header: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "sparkle")
-                Text("Ask about it").fontWeight(.semibold).lineLimit(1).fixedSize()
-                Spacer()
-                if zoomed { pickers }
-                Button { layout.zoomed.toggle() } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: zoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                        if zoomed { Text("Exit zoom") }
-                    }.padding(.horizontal, 9).padding(.vertical, 6).overlay(RoundedRectangle(cornerRadius: 8).stroke(T.border))
-                }.buttonStyle(.plain).pointer().help(zoomed ? "Exit zoom" : "Zoom the chat")
-            }
-            if !zoomed { HStack(spacing: 8) { pickers; Spacer() } }
-        }.padding(.horizontal, 16).padding(.vertical, 10)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { title; if !zoomed { pickers }; Spacer(minLength: 8); tools() }
+            twoRows(short: false)
+            twoRows(short: true)
+        }.padding(.horizontal, 16).padding(.vertical, 8)
     }
 
-    var pickers: some View { ModelPicker() }
+    func twoRows(short: Bool) -> some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) { title; Spacer(minLength: 0); tools(short: short) }
+            if !zoomed { HStack(spacing: 8) { pickers; Spacer(minLength: 0) } }
+        }
+    }
+
+    var title: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "sparkle")
+            Text("Ask about it").fontWeight(.semibold).lineLimit(1).fixedSize()
+        }
+    }
+
+    func tools(short: Bool = false) -> some View {
+        HStack(spacing: 8) {
+            if labs.enabled.contains(.compare) && call.live && call.request.questions[i].options.count > 1 {
+                Button { call.compareOptions(i) } label: {
+                    HStack(spacing: 5) { Image(systemName: "tablecells"); if !short { Text("Compare") } }
+                        .padding(.horizontal, 9).padding(.vertical, 6).overlay(RoundedRectangle(cornerRadius: 8).stroke(T.border)).hoverTint()
+                }.buttonStyle(.plain).pointer().disabled(busy).accessibilityLabel("Compare").help("Ask for a side-by-side table of the options")
+            }
+            if zoomed { pickers }
+            Button { layout.zoomed.toggle() } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: zoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                    if zoomed { Text("Exit zoom") }
+                }.padding(.horizontal, 9).padding(.vertical, 6).overlay(RoundedRectangle(cornerRadius: 8).stroke(T.border)).hoverTint()
+            }.buttonStyle(.plain).pointer().help(zoomed ? "Exit zoom" : "Zoom the chat")
+        }.fixedSize()
+    }
+
+    var pickers: some View { HStack(spacing: 8) { ModelPicker(call: call); CostMeter(call: call) } }
 
     var messages: some View {
         _ = ScrollIntent.shared
         return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
+                    BriefCard(call: call, i: i)
                     if thread.isEmpty {
                         Text("Ask the assistant about this question. It has read the conversation.").foregroundColor(T.muted)
                     }
@@ -89,29 +115,24 @@ struct ChatPane: View {
 
     var advisorCard: some View {
         Button { call.askAdvisor(i) } label: {
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "person.2.wave.2").font(.system(size: 15)).frame(width: 24)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Ask the advisor").fontWeight(.semibold)
-                    Text("A second, independent agent reviews this question and its choices and gives an opinion.")
-                        .font(.callout).foregroundColor(T.muted).multilineTextAlignment(.leading)
-                }
-                Spacer(minLength: 0)
+            HStack(spacing: 6) {
+                Image(systemName: "person.2.wave.2").foregroundColor(T.accent)
+                Text("Ask the advisor").fontWeight(.semibold)
             }
-            .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(T.border))
-            .contentShape(RoundedRectangle(cornerRadius: 12))
+            .padding(.horizontal, 12).padding(.vertical, 6)
+            .overlay(Capsule().stroke(T.accent.opacity(0.6)))
+            .contentShape(Capsule()).hoverTint(14)
         }.buttonStyle(.plain).pointer()
+        .help("A second, independent agent reviews this question and its choices and gives an opinion")
     }
 
     var chips: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        FlowRow(spacing: 8) {
             advisorCard
-            ForEach(["Explain the question in simpler terms", "What would you pick, and why?"], id: \.self) { s in
-                Button { call.sendChat(i, s) } label: {
-                    Text(s).padding(.horizontal, 12).padding(.vertical, 6).overlay(Capsule().stroke(T.border))
-                }.buttonStyle(.plain).pointer()
-            }
+            let ask = "What would you pick, and why?"
+            Button { call.sendChat(i, ask) } label: {
+                Text(ask).padding(.horizontal, 12).padding(.vertical, 6).overlay(Capsule().stroke(T.border)).contentShape(Capsule()).hoverTint(14)
+            }.buttonStyle(.plain).pointer()
         }
     }
 
@@ -119,7 +140,7 @@ struct ChatPane: View {
         HStack(alignment: .bottom, spacing: 8) {
             AttachArea(call: call, key: "q\(i).chat", text: $call.q[i].input,
                        placeholder: "Ask about this question · /note text drafts a note · Enter to send",
-                       minHeight: 56, maxHeight: 200, submitOnEnter: true) { call.sendChat(i, call.q[i].input) }
+                       minHeight: 96, maxHeight: 320, submitOnEnter: true) { if !call.runSlash(i, call.q[i].input) { call.sendChat(i, call.q[i].input) } }
             if busy {
                 Button { call.stopChat() } label: {
                     Image(systemName: "stop.fill").font(.system(size: 13)).frame(width: 38, height: 38)
@@ -143,7 +164,7 @@ extension ChatPane {
     }
 
     var sendButton: some View {
-        Button { call.sendChat(i, call.q[i].input) } label: {
+        Button { if !call.runSlash(i, call.q[i].input) { call.sendChat(i, call.q[i].input) } } label: {
             Image(systemName: "arrow.up").font(.system(size: 14, weight: .bold)).frame(width: 38, height: 38)
                 .foregroundColor(T.inkText)
                 .background(RoundedRectangle(cornerRadius: 10).fill(T.ink))
@@ -208,8 +229,9 @@ func noteSection(_ text: String) -> String? {
 
 struct ChatPick { let q: Int; let options: [Int] }
 
-/// Splits a trailing `PICK: Qn a,b` line off an assistant reply; the line is also hidden while it is still streaming in.
-func splitPick(_ text: String, call: CallModel) -> (String, ChatPick?) {
+/// Splits a trailing `PICK: Qn 1,2` line off an assistant reply; the line is also hidden while it is still streaming in.
+func splitPick(_ raw: String, call: CallModel) -> (String, ChatPick?) {
+    let text = splitReply(raw).body
     var lines = text.split(separator: "\n", omittingEmptySubsequences: false)
     while lines.last?.trimmingCharacters(in: .whitespaces).isEmpty == true { lines.removeLast() }
     guard let last = lines.last, last.uppercased().hasPrefix("PICK:") else { return (text, nil) }
@@ -217,7 +239,7 @@ func splitPick(_ text: String, call: CallModel) -> (String, ChatPick?) {
     let parts = last.dropFirst(5).split(separator: " ", omittingEmptySubsequences: true)
     guard parts.count == 2, parts[0].uppercased().hasPrefix("Q"), let n = Int(parts[0].dropFirst()), (1...call.q.count).contains(n) else { return (body, nil) }
     let count = call.request.questions[n - 1].options.count
-    let idx = parts[1].split(separator: ",").compactMap { $0.lowercased().unicodeScalars.first.map { Int($0.value) - 97 } }.filter { (0..<count).contains($0) }
+    let idx = parts[1].split(separator: ",").compactMap { p in Int(p).map { $0 - 1 } ?? p.lowercased().unicodeScalars.first.map { Int($0.value) - 97 } }.filter { (0..<count).contains($0) }
     return (body, idx.isEmpty ? nil : ChatPick(q: n - 1, options: idx))
 }
 
@@ -225,6 +247,7 @@ struct MsgView: View {
     @ObservedObject var call: CallModel
     let i: Int
     let msg: ChatMsg
+    @ObservedObject var labs = Labs.shared
     @StateObject private var addedFlag = Flag()
     private var added: Bool { addedFlag.on }
 
@@ -266,7 +289,7 @@ struct MsgView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     bubble(shown)
                     if !msg.live && !msg.failed && !msg.text.isEmpty {
-                        HStack(spacing: 8) {
+                        FlowRow(spacing: 6) {
                             small("Copy", "doc.on.doc") {
                                 NSPasteboard.general.clearContents()
                                 NSPasteboard.general.setString(shown, forType: .string)
@@ -282,7 +305,13 @@ struct MsgView: View {
                                     DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [addedFlag] in withAnimation(Motion.quick) { addedFlag.on = false } }
                                 }.foregroundColor(added ? T.accent : T.ink)
                             }
+                            if call.live, labs.enabled.contains(.checkClaim), !call.chatBusy { small("Verify", "checkmark.seal") { call.verifyReply(i, shown) } }
                             if call.live, let p = pick { pickButton(p) }
+                        }
+                        if labs.enabled.contains(.confidence), let b = splitReply(msg.text).block { ConfidenceView(call: call, i: i, block: b) }
+                        if call.live, labs.enabled.contains(.chips), call.threads[i].last(where: { !$0.mine && $0.action == nil })?.id == msg.id {
+                            let chips = replyChips(splitReply(msg.text).block)
+                            if !chips.isEmpty { ReplyChipsView(call: call, i: i, chips: chips) }
                         }
                     }
                 }
@@ -334,7 +363,7 @@ struct MsgView: View {
         Button(action: action) {
             HStack(spacing: 4) { Image(systemName: icon); Text(title) }
                 .font(.caption).padding(.horizontal, 8).padding(.vertical, 3)
-                .overlay(RoundedRectangle(cornerRadius: 6).stroke(T.border))
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(T.border)).hoverTint(6)
         }.buttonStyle(.plain).pointer()
     }
 }
@@ -355,6 +384,8 @@ final class PickerState: ObservableObject {
 
 /// One pill for model and effort. Its popover lists model names; the one under the pointer shows its efforts beside it.
 struct ModelPicker: View {
+    var call: CallModel? = nil
+    @ObservedObject var labs = Labs.shared
     @ObservedObject var prefs = PrefsObject.shared
     @StateObject private var st = PickerState()
 
@@ -362,7 +393,7 @@ struct ModelPicker: View {
         Button { st.hot = prefs.model; st.open.toggle() } label: {
             HStack(spacing: 6) {
                 Image(systemName: "cpu")
-                Text("\(Prefs.modelName(prefs.model)) · \(prefs.effort.capitalized)").lineLimit(1)
+                Text("\(shownModel) · \(prefs.effort.capitalized)").lineLimit(1)
                 Image(systemName: "chevron.down").font(.caption)
             }
             .padding(.horizontal, 10).padding(.vertical, 6)
@@ -375,21 +406,30 @@ struct ModelPicker: View {
         .popover(isPresented: Binding(get: { st.open }, set: { st.open = $0 }), arrowEdge: .bottom) { panel }
     }
 
+    var auto: Bool { labs.enabled.contains(.autoModel) && call != nil }
+    var current: String { auto ? call!.effectiveModel : prefs.model }
+    var shownModel: String {
+        guard auto, let c = call else { return Prefs.modelName(prefs.model) }
+        return c.modelOverride == nil ? "Auto: " + Prefs.modelName(c.autoModel) : Prefs.modelName(c.effectiveModel)
+    }
+
     var panel: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 6) {
                 VStack(spacing: 2) {
                     ForEach(Prefs.models, id: \.id) { m in
-                        PickerRow(title: m.name, checked: prefs.model == m.id, lit: st.hot == m.id, chevron: true) {
-                            prefs.model = m.id; st.open = false
+                        PickerRow(title: m.name, checked: current == m.id, lit: st.hot == m.id, chevron: true) {
+                            if auto, let c = call { c.modelOverride = m.id } else { prefs.model = m.id }
+                            st.open = false
                         } hover: { if $0 { st.hot = m.id } }
                     }
                 }.frame(width: 150)
                 Rectangle().fill(T.border).frame(width: 1)
                 VStack(spacing: 2) {
                     ForEach(Prefs.efforts, id: \.self) { e in
-                        PickerRow(title: e.capitalized, checked: prefs.model == st.hot && prefs.effort == e, lit: false, chevron: false) {
-                            prefs.model = st.hot; prefs.effort = e; st.open = false
+                        PickerRow(title: e.capitalized, checked: current == st.hot && prefs.effort == e, lit: false, chevron: false) {
+                            if auto, let c = call { c.modelOverride = st.hot } else { prefs.model = st.hot }
+                            prefs.effort = e; st.open = false
                         } hover: { _ in }
                     }
                 }.frame(width: 118)

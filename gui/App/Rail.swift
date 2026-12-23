@@ -10,7 +10,7 @@ struct Rail: View {
                 Image(systemName: "tray").frame(width: 44, height: 40)
                     .overlay(RoundedRectangle(cornerRadius: 10).stroke(T.border))
             }.buttonStyle(.plain).pointer().help("Back to the inbox")
-            ForEach(store.calls) { c in Tile(store: store, call: c) }
+            ForEach(store.ordered) { c in Tile(store: store, call: c) }
             Spacer()
         }.padding(.top, 14).frame(width: 64).background(T.faint)
     }

@@ -11,6 +11,7 @@ struct ReviewView: View {
                     Text("\(call.answeredCount) answered · \(call.skippedCount) skipped").foregroundColor(T.muted)
                 }
                 Text("Notes are drafted from your chats. Edit anything before sending.").foregroundColor(T.muted)
+                ForEach(0..<call.q.count, id: \.self) { i in WarningList(call: call, i: i) }
                 ForEach(0..<call.q.count, id: \.self) { i in ReviewRow(call: call, i: i) }
             }.padding(20).frame(maxWidth: 820, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)

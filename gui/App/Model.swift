@@ -71,6 +71,7 @@ final class CallModel: ObservableObject, Identifiable {
     @Published var kbFocus: [Int: Int] = [:]
     @Published var noteOpen: Set<Int> = []
     @Published var noteCue: [Int: Int] = [:]
+    @Published var noteJump: [Int: Int] = [:]
     @Published var waitingOn: [Int: String] = [:]
     var keyHandlers: [Int: (String) -> Bool] = [:]
     @Published var bigImage: String?
@@ -83,6 +84,22 @@ final class CallModel: ObservableObject, Identifiable {
     private var streamBuf: [Int: String] = [:]
     private var streamFlushQueued = false
     var lastChatQ = 0
+    var chipTurn = 0
+    @Published var oneShots: [String: OneShot] = [:]
+    var checkedSig: [Int: String] = [:]
+    var labStates: [ObjectIdentifier: AnyObject] = [:]
+    /// Labs that have let a response go, by the response they saw.
+    @Published var warnings: [SourcedWarning] = []
+    /// Warnings the user closed, by question, with the answer they closed them on.
+    @Published var waved: [Int: [(answer: String, w: AnswerWarning)]] = [:]
+    @Published var cost: Double = 0
+    @Published var brief: CallBrief?
+    var briefSent = false
+    @Published var modelOverride: String?
+    var agentCostBase = 0.0
+    @Published var ghostDismissed: [Int: String] = [:]
+    private var bag = Set<AnyCancellable>()
+    private var labsSent = ""
     var respondHandler: ((Response) -> Void)?
     private var draftCounter = 0
     private var debugLog: ((String) -> Void)?
@@ -93,6 +110,7 @@ final class CallModel: ObservableObject, Identifiable {
         lastAlert = arrival
         q = Array(repeating: QState(), count: request.questions.count)
         threads = Array(repeating: [], count: request.questions.count)
+        $q.debounce(for: .seconds(3), scheduler: RunLoop.main).sink { [weak self] _ in self?.scheduleChecks() }.store(in: &bag)
     }
 
     // MARK: pasted images
@@ -134,13 +152,14 @@ final class CallModel: ObservableObject, Identifiable {
     // MARK: side agent
 
     private func ask(_ qi: Int, _ kind: String, _ text: String, images: [String] = []) -> Int? {
-        if let a = agent, a.model != Prefs.model || a.effort != Prefs.effort {
+        if let a = agent, a.model != effectiveModel || a.effort != Prefs.effort {
             sessionId = a.sessionId
             a.stop()
             agent = nil
         }
         if agent == nil {
-            agent = SideAgent(request: request, callId: id.uuidString, model: Prefs.model, effort: Prefs.effort, resume: sessionId)
+            agent = SideAgent(request: request, callId: id.uuidString, model: effectiveModel, effort: Prefs.effort, resume: sessionId)
+            agentCostBase = 0
             agent?.onEvent = { [weak self] r, k, t in self?.handle(r, k, t) }
             if ProcessInfo.processInfo.environment["HUDDLE_DEBUG"] == "1" {
                 let path = callDir + "/agent.log"
@@ -182,11 +201,21 @@ final class CallModel: ObservableObject, Identifiable {
         threads[qi].append(ChatMsg(mine: false, text: "", live: true))
         q[qi].input = ""
         attachments["q\(qi).chat"] = nil
-        if let id = ask(qi, "chat", "[Q\(qi + 1): \(header(qi))] \(body)\n\n" + turnBlock(), images: paths) {
+        let labs = Labs.shared.promptBlock
+        var labsPart = ""
+        if labs != labsSent {
+            labsPart = "\n\n" + (labs.isEmpty ? "<huddle_labs>No lab features are on now.</huddle_labs>" : labs)
+            labsSent = labs
+        }
+        if let id = ask(qi, "chat", "[Q\(qi + 1): \(header(qi))] \(body)\n\n" + turnBlock() + labsPart + takeBriefForChat() + labContext(qi), images: paths) {
             threads[qi][threads[qi].count - 1].req = id
         } else {
             fail(qi, "chat", "Could not start the assistant. Is the claude command installed?")
         }
+    }
+
+    private func labContext(_ qi: Int) -> String {
+        Labs.shared.active.map { $0.chatContext(self, qi) }.filter { !$0.isEmpty }.map { "\n\n" + $0 }.joined()
     }
 
     private var anyBusy: Bool {
@@ -254,6 +283,13 @@ final class CallModel: ObservableObject, Identifiable {
         if LayoutState.shared.questionCollapsed || tab != qi && !single { flash = message }
     }
 
+    /// The user asked to write the note: open it, bring it into view and put the caret in it.
+    func openNote(_ qi: Int) {
+        withAnimation(Motion.quick) { _ = noteOpen.insert(qi) }
+        noteJump[qi, default: 0] += 1
+        focusField("q\(qi).note")
+    }
+
     func noteTyped(_ qi: Int) { q[qi].noteEdited = true; q[qi].drafted = false }
 
     private func fail(_ qi: Int, _ kind: String, _ text: String, req: Int? = nil) {
@@ -312,6 +348,7 @@ final class CallModel: ObservableObject, Identifiable {
     }
 
     private func handle(_ r: Int, _ kind: SideAgent.Kind, _ text: String) {
+        if kind == .cost { noteCost(Double(text) ?? 0); return }
         guard let (qi, rk) = target(r) else { return }
         if rk == "chat", kind == .done || kind == .split || kind == .error, drainFirst(r, kind, text) { return }
         if kind == .error { waitingOn[qi] = nil }
@@ -348,6 +385,7 @@ final class CallModel: ObservableObject, Identifiable {
         default: break
         }
         if rk == "chat", kind == .done || kind == .error || kind == .waiting { runQueuedDrafts() }
+        if rk == "chat", kind == .done { scheduleChecks() }
     }
 
     private func isNone(_ s: String) -> Bool { s.trimmingCharacters(in: CharacterSet(charactersIn: "`.*_ \n")).uppercased() == "NONE" }
@@ -407,7 +445,10 @@ final class CallModel: ObservableObject, Identifiable {
         runQueuedDrafts()
     }
 
-    func stopAgent() { agent?.stop(); agent = nil }
+    func stopAgent() {
+        agent?.stop(); agent = nil
+        oneShots.values.forEach { $0.cancel() }; oneShots = [:]
+    }
 
     /// Stops the answer being written; the next message restarts the agent on the same conversation.
     func stopChat() {
@@ -435,6 +476,8 @@ final class CallModel: ObservableObject, Identifiable {
     var shortId: String { "#" + request.sessionId.prefix(6) }
     var live: Bool { state == .pending }
     var single: Bool { q.count == 1 }
+    var advanceTitle: String { single ? "Send answer" : tab + 1 < q.count ? "Next" : "Review" }
+    func advance() { if single { respondHandler?(answerResponse()) } else { animate { tab += 1 } } }
 
     func otherIndex(_ i: Int) -> Int { request.questions[i].options.count }
 
@@ -511,7 +554,7 @@ final class Store: ObservableObject {
     }
 
     var current: CallModel? { calls.first { $0.id == selected } }
-    var waiting: Int { calls.filter { $0.live }.count }
+    var waiting: Int { calls.filter { $0.live && !$0.silenced }.count }
 
     func add(_ request: Request, fd: Int32) {
         let c = CallModel(request: request, fd: fd)
@@ -530,7 +573,9 @@ final class Store: ObservableObject {
     }
 
     func respond(_ c: CallModel, _ r: Response) {
-        guard c.live, var data = try? JSONEncoder().encode(r) else { return }
+        guard c.live else { return }
+        let r = c.outgoing(r)
+        guard var data = try? JSONEncoder().encode(r) else { return }
         data.append(10)
         _ = writeAll(c.fd, data)
         shutdown(c.fd, SHUT_RDWR)
@@ -549,7 +594,7 @@ final class Store: ObservableObject {
     func remove(_ c: CallModel) {
         let wasSelected = selected == c.id
         calls.removeAll { $0.id == c.id }
-        if wasSelected { selected = calls.first(where: { $0.live })?.id ?? calls.first?.id }
+        if wasSelected { selected = (ordered.first { $0.live && !$0.silenced } ?? ordered.first { $0.live } ?? ordered.first)?.id }
         onChange?()
         if calls.isEmpty { onEmpty?() }
     }
@@ -568,8 +613,9 @@ final class Store: ObservableObject {
 
     private func tick() {
         now = Date()
+        Labs.shared.active.forEach { $0.tick(self) }
         var nag = false
-        for c in calls where c.live && now.timeIntervalSince(c.lastAlert) >= Self.alertAfter { c.lastAlert = now; nag = true }
+        for c in calls where c.live && !c.silenced && now.timeIntervalSince(c.lastAlert) >= Self.alertAfter { c.lastAlert = now; nag = true }
         if nag { onNag?() }
     }
 

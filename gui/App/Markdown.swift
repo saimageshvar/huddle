@@ -136,8 +136,9 @@ enum MD {
 
 struct MarkdownView: View {
     let text: String
+
     var body: some View {
-        let blocks = MD.parse(text)
+        let blocks = Labs.shared.active.lazy.compactMap { $0.blocks(text) }.first ?? MD.parse(text)
         VStack(alignment: .leading, spacing: 10) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { _, b in view(b) }
         }

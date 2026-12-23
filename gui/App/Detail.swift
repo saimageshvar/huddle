@@ -47,18 +47,18 @@ struct DetailView: View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
                 HStack {
-                    Text("Question \(call.tab + 1) of \(call.q.count)").foregroundColor(T.muted)
-                    Spacer()
+                    Text("Question \(call.tab + 1) of \(call.q.count)").foregroundColor(T.muted).lineLimit(1)
+                    Spacer(minLength: 4)
                     if call.live {
-                        OutlineButton(title: "Dismiss", icon: "xmark") { dismissQuestion() }
-                        OutlineButton(title: "Send back…", icon: "arrow.uturn.left") { openSendBack() }
+                        OutlineButton(title: "Dismiss") { dismissQuestion() }.fixedSize()
+                        OutlineButton(title: "Send back…") { openSendBack() }.fixedSize()
                     }
                 }.padding(.horizontal, 16).padding(.vertical, 12)
                 Divider()
                 dots
                 Divider()
                 if !call.live { banner }
-                QuestionView(call: call, i: call.tab, compact: true, caption: false).id(call.tab).disabled(!call.live)
+                QuestionView(call: call, i: call.tab, compact: true, caption: false).id(call.tab).disabled(!call.live).clipped()
                 Divider()
                 footer
             }.frame(width: 340)
@@ -85,18 +85,19 @@ struct DetailView: View {
 
     var header: some View {
         HStack {
-            Text(call.sessionName).font(.headline)
+            Text(call.sessionName).font(.headline).lineLimit(1).help(call.sessionName)
             HStack(spacing: 4) {
                 Text("·")
-                if !call.request.branch.isEmpty { Image(systemName: "arrow.triangle.branch"); Text(call.request.branch); Text("·") }
-                Text(call.shortId)
+                if !call.request.branch.isEmpty { Image(systemName: "arrow.triangle.branch"); Text(call.request.branch).lineLimit(1).truncationMode(.middle).help(call.request.branch); Text("·") }
+                Text(call.shortId).fixedSize()
             }.foregroundColor(T.muted)
             Spacer()
+            Slot(.header(store, call))
             if call.live {
-                OutlineButton(title: "Dismiss", icon: "xmark") { dismissQuestion() }.help("Drop the question so you can talk first (Esc twice)")
-                OutlineButton(title: "Send back…", icon: "arrow.uturn.left") { openSendBack() }
+                OutlineButton(title: "Dismiss", icon: "xmark") { dismissQuestion() }.fixedSize().help("Drop the question so you can talk first (Esc twice)")
+                OutlineButton(title: "Send back…", icon: "arrow.uturn.left") { openSendBack() }.fixedSize()
             }
-        }.padding(.horizontal, 20).frame(height: LayoutState.footerHeight)
+        }.padding(.horizontal, 20).frame(height: LayoutState.barHeight)
     }
 
     func dismissQuestion() { store.respond(call, Response(kind: "dismiss", answers: nil, annotations: nil, reason: nil)) }
@@ -112,13 +113,14 @@ struct DetailView: View {
                 TabButton(ns: tabNS, selected: call.tab == i, label: call.header(i),
                           icon: call.answered(i) ? "checkmark.circle.fill" : "circle",
                           iconColor: call.answered(i) ? T.done : nil,
-                          badge: !call.q[i].note.isEmpty, chat: !call.threads[i].isEmpty) { animate { call.tab = i } }
+                          warn: call.visibleWarnings.contains { $0.w.q == i },
+                          badge: !call.q[i].note.isEmpty) { animate { call.tab = i } }
                     .accessibilityLabel("\(call.header(i)), \(call.answered(i) ? "answered" : "unanswered")")
             }
-            if !call.single { TabButton(ns: tabNS, selected: call.tab == call.q.count, label: "Review", icon: nil, badge: false, chat: false) { animate { call.tab = call.q.count } } }
+            if !call.single { TabButton(ns: tabNS, selected: call.tab == call.q.count, label: "Review", icon: nil, badge: false) { animate { call.tab = call.q.count } } }
             Spacer()
         }
-        .padding(.horizontal, 20).padding(.top, 14)
+        .padding(.horizontal, 20).padding(.top, 8)
         .background(alignment: .bottom) { Rectangle().fill(T.border).frame(height: 1) }
     }
 
@@ -160,7 +162,7 @@ struct DetailView: View {
                     store.respond(call, call.answerResponse())
                 }
             }
-        }.padding(.horizontal, 20).padding(.vertical, 14)
+        }.padding(.horizontal, 20).frame(height: LayoutState.barHeight)
     }
 }
 
@@ -187,7 +189,7 @@ struct SplitPane: View {
                     }
                 } else {
                     let q = min(max(w * CGFloat(layout.ratio), LayoutState.questionMin), w - LayoutState.chatMin)
-                    QuestionView(call: call, i: i, compact: q < 420).id(i).disabled(!call.live).frame(width: q)
+                    QuestionView(call: call, i: i, compact: q < 420).id(i).disabled(!call.live).frame(width: q).clipped()
                         .opacity(layout.pendingCollapse == -1 ? 0.35 : 1)
                     SplitHandle(total: w)
                     ChatPane(call: call, i: i, zoomed: false).id(i)
@@ -205,8 +207,8 @@ struct TabButton: View {
     let label: String
     let icon: String?
     var iconColor: Color? = nil
+    var warn = false
     let badge: Bool
-    let chat: Bool
     let action: () -> Void
     @StateObject private var hover = Flag()
     var body: some View {
@@ -214,10 +216,10 @@ struct TabButton: View {
             HStack(spacing: 7) {
                 if let icon = icon { Image(systemName: icon).font(.system(size: 13)).foregroundColor(iconColor ?? (selected ? T.ink : T.muted)).contentTransition(.symbolEffect(.replace)) }
                 Text(label).fontWeight(selected ? .semibold : .regular).foregroundColor(selected ? T.ink : T.ink.opacity(0.8))
-                if badge { Image(systemName: "pencil.circle.fill").font(.system(size: 13)).foregroundColor(T.note) }
-                if chat { Image(systemName: "bubble.left.fill").font(.system(size: 13)).foregroundColor(T.accent) }
+                if warn { Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 12)).foregroundColor(T.note).transition(.scale.combined(with: .opacity)) }
+                if badge { Image(systemName: "bubble.left.fill").font(.system(size: 13)).foregroundColor(T.accent).help("Has a note") }
             }
-            .padding(.horizontal, 18).padding(.vertical, 9)
+            .padding(.horizontal, 16).padding(.vertical, 7)
             .background {
                 if selected {
                     ZStack {
@@ -261,6 +263,7 @@ struct QuestionView: View {
 
     var body: some View {
         GeometryReader { geo in
+            ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     if caption {
@@ -271,17 +274,27 @@ struct QuestionView: View {
                     } else {
                         HStack { Spacer(); chips }
                     }
-                    let parts = question.question.split(separator: "\n", maxSplits: 1).map(String.init)
+                    let parts = call.shown(i).question.split(separator: "\n", maxSplits: 1).map(String.init)
                     Text(inlineMarkdown(parts.first ?? "")).font(.title3.bold()).fixedSize(horizontal: false, vertical: true)
                     if parts.count > 1 {
                         MarkdownView(text: parts[1].trimmingCharacters(in: .whitespacesAndNewlines))
                     }
+                    Slot(.question(call, i))
                     ForEach(0..<question.options.count, id: \.self) { oi in
                         OptionCard(call: call, i: i, oi: oi, compact: compact, maxPreview: geo.size.height * 0.4)
                     }
                     OtherCard(call: call, i: i)
-                    NoteBox(call: call, i: i)
+                    LabToolRow(call: call, i: i)
+                    Slot(.answers(call, i))
+                    WarningList(call: call, i: i)
+                    GhostNoteView(call: call, i: i)
+                    NoteBox(call: call, i: i).id("note")
                 }.padding(20).frame(maxWidth: 720).frame(maxWidth: .infinity)
+            }
+            .onChange(of: call.noteJump[i]) { _ in
+                // After the box has opened, so its full height is what comes into view.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { withAnimation(Motion.quick) { proxy.scrollTo("note", anchor: .bottom) } }
+            }
             }
         }
         .onAppear { call.keyHandlers[i] = handleKey }
@@ -376,9 +389,11 @@ struct OptionCard: View {
     var compact = false
     var maxPreview: CGFloat = 280
     @StateObject private var hover = Flag()
+    @StateObject private var overTools = Flag()
+    @ObservedObject var labs = Labs.shared
 
     var body: some View {
-        let o = call.request.questions[i].options[oi]
+        let o = call.shown(i).options[oi]
         let multi = call.request.questions[i].multiSelect ?? false
         let on = call.q[i].picked.contains(oi)
         let open = call.q[i].previewOpen == oi
@@ -403,8 +418,9 @@ struct OptionCard: View {
                         }
                     }
                     if let d = o.description, !d.isEmpty { Text(d).font(.callout).foregroundColor(T.muted) }
+                    Slot(.option(call, i, oi))
                 }
-                Spacer()
+                Spacer(minLength: 8)
                 if o.preview != nil {
                     Button { animate { call.q[i].previewOpen = open ? nil : oi } } label: {
                         HStack(spacing: 4) { Image(systemName: "eye"); if !compact { Text("Preview") }; Image(systemName: open ? "chevron.up" : "chevron.down") }
@@ -414,8 +430,22 @@ struct OptionCard: View {
                     }.buttonStyle(.plain).pointer()
                     .accessibilityLabel("\(open ? "Hide" : "Show") preview for \(label)")
                     .help(open ? "Hide preview" : "Show preview")
+                    .fixedSize()
+                    .onHover { h in withAnimation(Motion.quick) { overTools.on = h } }
                 }
             }.padding(12)
+            let tools = call.live && labs.enabled.contains(.checkClaim)
+            if tools || (on && call.live) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) { optionTools; Spacer(minLength: 8); if on { answerButtons } }.padding(.leading, 56)
+                    VStack(alignment: .leading, spacing: 8) {
+                        if tools { HStack(spacing: 6) { optionTools }.padding(.leading, 56) }
+                        if on { HStack(spacing: 6) { Spacer(minLength: 0); answerButtons } }
+                    }
+                }
+                .onHover { h in withAnimation(Motion.quick) { overTools.on = h } }
+                .padding(.horizontal, 12).padding(.bottom, 10).padding(.top, -4)
+            }
             if open, let p = o.preview {
                 Rectangle().fill(T.border).frame(height: 1).mask(DashedRule())
                 Group {
@@ -425,8 +455,8 @@ struct OptionCard: View {
                 .transition(.opacity)
             }
         }
-        .background(RoundedRectangle(cornerRadius: 10).fill(on ? T.accent.opacity(0.08) : hover.on ? T.ink.opacity(0.03) : Color.clear))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(on ? T.accent : hover.on ? T.ink.opacity(0.35) : T.border, lineWidth: on ? 2 : 1))
+        .background(RoundedRectangle(cornerRadius: 10).fill(on ? T.accent.opacity(0.08) : hover.on && !overTools.on ? T.ink.opacity(0.03) : Color.clear))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(on ? T.accent : hover.on && !overTools.on ? T.ink.opacity(0.35) : T.border, lineWidth: on ? 2 : 1))
         .animation(Motion.quick, value: on)
         .overlay { if focused { FocusRing() } }
         .contentShape(Rectangle())
@@ -438,6 +468,24 @@ struct OptionCard: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(label)\(o.description.map { ". " + $0 } ?? "")\(on ? ", selected" : "")")
+    }
+
+    @ViewBuilder var optionTools: some View {
+        VerifyOptionButton(call: call, i: i, oi: oi)
+    }
+
+    @ViewBuilder var answerButtons: some View {
+        Button { call.openNote(i) } label: {
+            HStack(spacing: 4) { Image(systemName: "square.and.pencil"); Text(call.q[i].note.isEmpty ? "Add note" : "Edit note") }
+                .font(.callout).padding(.horizontal, 10).padding(.vertical, 4)
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(T.border)).hoverTint(6)
+        }.buttonStyle(.plain).pointer().fixedSize().help("Write a note for the agent with this answer")
+        Button { call.advance() } label: {
+            HStack(spacing: 4) { Text(call.advanceTitle); Image(systemName: "arrow.right") }
+                .font(.callout.weight(.semibold)).foregroundColor(.white)
+                .padding(.horizontal, 10).padding(.vertical, 4)
+                .background(RoundedRectangle(cornerRadius: 6).fill(T.accent))
+        }.buttonStyle(.plain).pointer().fixedSize().help("Return").transition(.opacity)
     }
 
     func pick() { animate { call.select(i, oi) } }
@@ -508,7 +556,7 @@ struct NoteBox: View {
         let st = call.q[i]
         if st.note.isEmpty && !st.drafting && st.draftStatus == nil && !call.noteOpen.contains(i) {
             HStack(spacing: 10) {
-                Button { withAnimation(Motion.quick) { _ = call.noteOpen.insert(i) }; focusField("q\(i).note") } label: {
+                Button { call.openNote(i) } label: {
                     HStack(spacing: 6) { Image(systemName: "plus"); Text("Note for the agent") }
                 }.buttonStyle(.plain).pointer().foregroundColor(T.muted).disabled(!call.live)
                 Text("·").foregroundColor(T.muted)
@@ -550,6 +598,7 @@ struct NoteBox: View {
             .padding(10)
             .background(RoundedRectangle(cornerRadius: 10).fill(T.accent.opacity(glow ? 0.16 : 0)))
             .overlay(RoundedRectangle(cornerRadius: 10).stroke(T.accent.opacity(glow ? 0.8 : 0), lineWidth: 1.5))
+            .padding(.horizontal, -10)
             .transition(.opacity.combined(with: .scale(scale: 0.97, anchor: .top)))
         }
     }

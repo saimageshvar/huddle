@@ -2,4 +2,6 @@
 bin/
 probe/probe
 /huddle
-/gui/Huddle.app/
+/gui/build.noindex/
+/gui/.features.swift
+/gui/.build-tests/

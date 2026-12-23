@@ -27,7 +27,7 @@ The curl installer puts `Huddle.app` in `~/Applications`. The side chat uses the
 
 ## Build from source
 
-    ./gui/build.sh        # gui/Huddle.app
+    ./gui/build.sh        # gui/build.noindex/Huddle.app
 
 See `gui/README.md` for the architecture (hook helper, unix socket, resident menu bar app).
 
