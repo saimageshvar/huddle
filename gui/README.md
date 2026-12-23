@@ -2,9 +2,9 @@
 
 Native macOS front end for huddle. The Go TUI is untouched.
 
-    ./gui/build.sh    # builds gui/Huddle.app: Huddle (the app) + huddle-hook (Foundation-only, starts in ~4 ms)
+    ./gui/build.sh    # builds gui/build.noindex/Huddle.app: Huddle (the app) + huddle-hook (Foundation-only, starts in ~4 ms)
 
-Use it: point the PreToolUse hook for AskUserQuestion at `gui/Huddle.app/Contents/MacOS/huddle-hook`,
+Use it: point the PreToolUse hook for AskUserQuestion at `gui/build.noindex/Huddle.app/Contents/MacOS/huddle-hook`,
 then `echo gui > ~/.huddle/ui` (or `HUDDLE_UI=gui`). Any other value delegates to the Go hook
 (`~/.local/bin/huddle hook`, override with `HUDDLE_TUI_BIN`).
 

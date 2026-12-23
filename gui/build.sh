@@ -2,7 +2,7 @@
 # Builds Huddle.app: the GUI and, beside it, the Foundation-only hook helper (starts in ~4 ms vs ~40 ms with SwiftUI linked).
 set -e
 cd "$(dirname "$0")"
-A=Huddle.app/Contents
+A=build.noindex/Huddle.app/Contents  # Spotlight skips folders named .noindex
 mkdir -p $A/MacOS
 sh features.sh > .features.swift
 swiftc -parse-as-library -O -j "$(sysctl -n hw.ncpu)" Shared/Wire.swift App/*.swift $(ls App/Features/*.swift 2>/dev/null) .features.swift -o $A/MacOS/Huddle

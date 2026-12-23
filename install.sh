@@ -25,13 +25,13 @@ BUILD=$WORK/build
 mkdir -p "$BUILD"
 cp -R "$SRC/gui/." "$BUILD/"
 [ "$SRC" = "$WORK" ] || { mkdir -p "$WORK/prompt" && cp "$SRC"/prompt/*.md "$WORK/prompt/"; }
-rm -rf "$BUILD/Huddle.app"
+rm -rf "$BUILD/build.noindex"
 sh "$BUILD/build.sh" >"$WORK/build.log" 2>&1 || { cat "$WORK/build.log" >&2; echo "Build failed." >&2; exit 1; }
 
 mkdir -p "$DEST"
 pkill -x Huddle 2>/dev/null || true
 rm -rf "$DEST/Huddle.app"
-cp -R "$BUILD/Huddle.app" "$DEST/Huddle.app"
+cp -R "$BUILD/build.noindex/Huddle.app" "$DEST/Huddle.app"
 echo "Installed $DEST/Huddle.app"
 
 "$DEST/Huddle.app/Contents/MacOS/huddle-hook" setup
