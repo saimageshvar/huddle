@@ -81,7 +81,7 @@ enum MD {
             var piece = AttributedString(a[run.range])
             if run.inlinePresentationIntent?.contains(.code) == true {
                 piece.font = .system(.body, design: .monospaced)
-                piece.backgroundColor = Color.primary.opacity(0.08)
+                piece.backgroundColor = Tint.gray.bg
             }
             guard let pi = run.presentationIntent else { var p = piece; p.foregroundColor = nil; if case .paragraph(let i, var t)? = cur { t += p; cur = .paragraph(i, t) } else { flush(); cur = .paragraph(0, p) }; continue }
             let comps = pi.components
@@ -144,6 +144,7 @@ struct MarkdownView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .textSelection(.enabled)
+        .tint(T.link)
     }
 
     @ViewBuilder func view(_ b: MDBlock) -> some View {
@@ -151,11 +152,11 @@ struct MarkdownView: View {
         case .paragraph(_, let t): Text(t).fixedSize(horizontal: false, vertical: true)
         case .quote(_, let t):
             HStack(spacing: 10) {
-                Rectangle().fill(T.border).frame(width: 3)
+                Capsule().fill(T.fillStrong).frame(width: 3)
                 Text(t).foregroundColor(T.muted).fixedSize(horizontal: false, vertical: true)
             }
         case .heading(_, let level, let t):
-            Text(t).font(level <= 1 ? .title2.bold() : level == 2 ? .title3.bold() : .headline).fixedSize(horizontal: false, vertical: true)
+            Text(t).font(.system(size: level <= 1 ? 17 : level == 2 ? 15 : 14, weight: level <= 2 ? .bold : .semibold)).fixedSize(horizontal: false, vertical: true)
         case .code(_, _, let c): CodeBlock(code: c.trimmingCharacters(in: .newlines))
         case .list(_, let l):
             VStack(alignment: .leading, spacing: 4) {
@@ -187,14 +188,13 @@ struct CodeBlock: View {
                 NSPasteboard.general.setString(code, forType: .string)
             } label: {
                 HStack(spacing: 4) { Image(systemName: "doc.on.doc"); Text("Copy") }
-                    .font(.caption).padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .textBackgroundColor)))
-                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(T.border))
+                    .font(.system(size: 11, weight: .medium)).foregroundColor(T.muted).padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(T.pop))
             }.buttonStyle(.plain).padding(4)
             .opacity(hover.on ? 1 : 0)
             .accessibilityLabel("Copy code")
         }
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.07)))
+        .background(RoundedRectangle(cornerRadius: 6).fill(Tint.gray.bg))
         .onHover { h in withAnimation(Motion.quick) { hover.on = h } }
     }
 }
@@ -207,24 +207,24 @@ struct TableBlock: View {
             Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
                 GridRow {
                     ForEach(0..<cols, id: \.self) { c in
-                        cell(c < table.header.count ? table.header[c] : AttributedString(""), bold: true).background(T.faint)
+                        cell(c < table.header.count ? table.header[c] : AttributedString(""), bold: true, first: c == 0, ruled: !table.rows.isEmpty)
                     }
                 }
-                ForEach(Array(table.rows.enumerated()), id: \.offset) { _, r in
+                ForEach(Array(table.rows.enumerated()), id: \.offset) { n, r in
                     GridRow {
-                        ForEach(0..<cols, id: \.self) { c in cell(c < r.count ? r[c] : AttributedString(""), bold: false) }
+                        ForEach(0..<cols, id: \.self) { c in cell(c < r.count ? r[c] : AttributedString(""), bold: false, first: c == 0, ruled: n + 1 < table.rows.count) }
                     }
                 }
             }
-            .overlay(Rectangle().stroke(T.border))
         }
     }
 
-    func cell(_ t: AttributedString, bold: Bool) -> some View {
+    /// Hairlines between rows only, in the colour that still shows on the assistant's bubble in dark.
+    func cell(_ t: AttributedString, bold: Bool, first: Bool, ruled: Bool) -> some View {
         Text(t).fontWeight(bold ? .semibold : .regular).fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 10).padding(.vertical, 6)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(Rectangle().stroke(T.border, lineWidth: 0.5))
+            .padding(.leading, first ? 0 : 16).padding(.vertical, 6)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .overlay(alignment: .bottom) { if ruled { T.fillStrong.frame(height: 1) } }
     }
 }
 
@@ -236,6 +236,6 @@ struct VerbatimBlock: View {
             Text(text).font(.system(.callout, design: .monospaced)).fixedSize().textSelection(.enabled)
                 .padding(12).frame(maxWidth: .infinity, alignment: .leading)
         }
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.07)))
+        .background(RoundedRectangle(cornerRadius: 6).fill(Tint.gray.bg))
     }
 }

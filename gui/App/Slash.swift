@@ -75,25 +75,39 @@ struct SlashPalette: View {
         if labs.enabled.contains(.slashPalette) {
             let cmds = call.slashMatches(i, t)
             if !cmds.isEmpty {
+                // The lit row is the one Enter runs.
+                let lit = (cmds.first { $0.name == t.dropFirst().lowercased() } ?? cmds[0]).name
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(cmds) { c in
-                        Button {
-                            if c.takesText { call.q[i].input = "/\(c.name) "; focusField("q\(i).chat") }
-                            else { _ = call.runSlash(i, "/" + c.name) }
-                        } label: {
-                            HStack(spacing: 10) {
-                                Text("/" + c.name).font(.callout.monospaced()).fontWeight(.semibold).frame(width: 96, alignment: .leading)
-                                Text(c.help).font(.callout).foregroundColor(T.muted)
-                                Spacer()
-                            }.padding(.horizontal, 12).padding(.vertical, 6).contentShape(Rectangle())
-                        }.buttonStyle(.plain).pointer().hoverTint(6)
+                    Text("Commands").font(.system(size: 11, weight: .medium)).foregroundColor(T.muted).padding(.horizontal, 8).padding(.vertical, 4)
+                    ViewThatFits(in: .vertical) {
+                        rows(cmds, lit)
+                        ScrollView { rows(cmds, lit) }
                     }
                 }
-                .padding(.vertical, 4)
-                .background(RoundedRectangle(cornerRadius: 10).fill(T.page))
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(T.border))
-                .padding(.horizontal, 12).padding(.top, 8)
+                .padding(6)
+                .frame(maxWidth: 360)
+                .background(RoundedRectangle(cornerRadius: 10).fill(T.pop).floating())
                 .transition(.opacity)
+            }
+        }
+    }
+
+    func rows(_ cmds: [SlashCommand], _ lit: String) -> some View {
+        VStack(spacing: 0) {
+            ForEach(cmds) { c in
+                Button {
+                    if c.takesText { call.q[i].input = "/\(c.name) "; focusField("q\(i).chat") }
+                    else { _ = call.runSlash(i, "/" + c.name) }
+                } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text("/" + c.name).font(.system(size: 13)).foregroundColor(T.ink).frame(width: 76, alignment: .leading)
+                        Text(c.help).font(.system(size: 12)).foregroundColor(T.muted).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 8).padding(.vertical, 4).frame(minHeight: 30)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(c.name == lit ? T.fill : Color.clear))
+                    .contentShape(Rectangle()).hoverTint(6)
+                }.buttonStyle(.plain).pointer().accessibilityAddTraits(c.name == lit ? .isSelected : [])
             }
         }
     }

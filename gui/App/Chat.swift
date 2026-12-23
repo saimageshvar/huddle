@@ -18,79 +18,67 @@ struct ChatPane: View {
 
     var thread: [ChatMsg] { call.threads[i] }
     var busy: Bool { thread.contains { $0.live } }
+    var slashOpen: Bool { labs.enabled.contains(.slashPalette) && !call.slashMatches(i, call.q[i].input).isEmpty }
 
     var body: some View {
         VStack(spacing: 0) {
             header
-            Divider()
-            StoryHeader(call: call)
-            messages
-            Divider()
-            SlashPalette(call: call, i: i)
-            composer
-        }.background(T.faint.opacity(0.5))
+            column(StoryHeader(call: call))
+            VStack(spacing: 0) {
+                messages
+                if !busy && call.live {
+                    // The menu floats over this row; hiding it keeps its words out from under the menu's corner.
+                    column(asks).opacity(slashOpen ? 0 : 1)
+                }
+            }
+            .overlay(alignment: .bottomLeading) {
+                column(SlashPalette(call: call, i: i).padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 12).frame(maxWidth: .infinity, alignment: .leading))
+            }
+            column(composer)
+        }.background(T.side)
+    }
+
+    /// The bigger chat keeps to a centred column: 620 wide inside its 16 of padding.
+    func column<V: View>(_ v: V) -> some View {
+        v.frame(maxWidth: zoomed ? 652 : .infinity).frame(maxWidth: .infinity)
     }
 
     var header: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) { title; if !zoomed { pickers }; Spacer(minLength: 8); tools() }
-            twoRows(short: false)
-            twoRows(short: true)
-        }.padding(.horizontal, 16).padding(.vertical, 8)
-    }
-
-    func twoRows(short: Bool) -> some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 8) { title; Spacer(minLength: 0); tools(short: short) }
-            if !zoomed { HStack(spacing: 8) { pickers; Spacer(minLength: 0) } }
-        }
-    }
-
-    var title: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "sparkle")
-            Text("Ask about it").fontWeight(.semibold).lineLimit(1).fixedSize()
-        }
-    }
-
-    func tools(short: Bool = false) -> some View {
         HStack(spacing: 8) {
+            Image(systemName: "sparkles").font(.system(size: 14, weight: .semibold)).foregroundColor(T.ai).accessibilityHidden(true)
+            Text("Assistant").font(.system(size: 13, weight: .semibold)).foregroundColor(T.ink).lineLimit(1).fixedSize()
+            Spacer(minLength: 8)
+            tools
+        }.padding(.leading, 16).padding(.trailing, 10).frame(height: LayoutState.barHeight)
+    }
+
+    var tools: some View {
+        HStack(spacing: 2) {
             if labs.enabled.contains(.compare) && call.live && call.request.questions[i].options.count > 1 {
-                Button { call.compareOptions(i) } label: {
-                    HStack(spacing: 5) { Image(systemName: "tablecells"); if !short { Text("Compare") } }
-                        .padding(.horizontal, 9).padding(.vertical, 6).overlay(RoundedRectangle(cornerRadius: 8).stroke(T.border)).hoverTint()
-                }.buttonStyle(.plain).pointer().disabled(busy).accessibilityLabel("Compare").help("Ask for a side-by-side table of the options")
+                TextButton(title: "Compare") { call.compareOptions(i) }.disabled(busy).help("Ask for a side-by-side table of the options")
             }
-            if zoomed { pickers }
-            Button { layout.zoomed.toggle() } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: zoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                    if zoomed { Text("Exit zoom") }
-                }.padding(.horizontal, 9).padding(.vertical, 6).overlay(RoundedRectangle(cornerRadius: 8).stroke(T.border)).hoverTint()
-            }.buttonStyle(.plain).pointer().help(zoomed ? "Exit zoom" : "Zoom the chat")
+            IconButton(icon: zoomed ? "arrow.up.right.and.arrow.down.left" : "arrow.down.left.and.arrow.up.right",
+                       help: zoomed ? "Exit zoom" : "Zoom the chat") { layout.zoomed.toggle() }
         }.fixedSize()
     }
-
-    var pickers: some View { HStack(spacing: 8) { ModelPicker(call: call); CostMeter(call: call) } }
 
     var messages: some View {
         _ = ScrollIntent.shared
         return ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 16) {
+                column(LazyVStack(alignment: .leading, spacing: 12) {
                     if thread.isEmpty {
-                        Text("Ask the assistant about this question. It has read the conversation.").foregroundColor(T.muted)
+                        Text("Ask the assistant about this question. It has read the conversation.").type(.small).foregroundColor(T.muted)
                     }
                     ForEach(thread) { m in MsgView(call: call, i: i, msg: m).modifier(Arrive(born: m.time)) }
                     if let who = call.waitingOn[i], !busy {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)
-                            Text("Waiting for \(who) to report back…").foregroundColor(T.muted)
-                        }.padding(.leading, 36)
+                            Text("Waiting for \(who) to report back…").type(.small).foregroundColor(T.muted)
+                        }.padding(.leading, 32)
                     }
-                    if !busy && call.live { chips }
                     Color.clear.frame(height: 1).id("end")
-                }.padding(16)
+                }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 11))
             }
             .onScrollGeometryChange(for: CGFloat.self) { g in g.contentSize.height - g.contentOffset.y - g.containerSize.height } action: { _, away in
                 if ScrollIntent.shared.userIsScrolling { follow.on = away < 40 }
@@ -100,58 +88,49 @@ struct ChatPane: View {
                 if thread.last?.mine == true { follow.on = true }
                 if follow.on { proxy.scrollTo("end") }
             }
+            // A finished reply grows its tools and the links below take room, so the end moves once more.
+            .onChange(of: busy) { _, _ in if follow.on { DispatchQueue.main.async { proxy.scrollTo("end") } } }
             .overlay(alignment: .bottom) {
                 if !follow.on && (busy || call.waitingOn[i] != nil) {
                     Button { follow.on = true; withAnimation(Motion.quick) { proxy.scrollTo("end") } } label: {
                         HStack(spacing: 4) { Image(systemName: "arrow.down"); Text("Latest") }
-                            .font(.caption.weight(.semibold)).padding(.horizontal, 10).padding(.vertical, 5)
-                            .foregroundColor(T.inkText).background(Capsule().fill(T.ink))
-                    }.buttonStyle(.plain).pointer().padding(.bottom, 10).transition(.opacity)
+                            .font(.system(size: 12, weight: .medium)).padding(.horizontal, 10).padding(.vertical, 5)
+                            .foregroundColor(T.ink).background(Capsule().fill(T.pop).floating())
+                    }.buttonStyle(.plain).pointer().padding(.bottom, 8).transition(.opacity)
                 }
             }
         }
     }
 
-    var advisorCard: some View {
-        Button { call.askAdvisor(i) } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "person.2.wave.2").foregroundColor(T.accent)
-                Text("Ask the advisor").fontWeight(.semibold)
-            }
-            .padding(.horizontal, 12).padding(.vertical, 6)
-            .overlay(Capsule().stroke(T.accent.opacity(0.6)))
-            .contentShape(Capsule()).hoverTint(14)
-        }.buttonStyle(.plain).pointer()
-        .help("A second, independent agent reviews this question and its choices and gives an opinion")
-    }
-
-    var chips: some View {
-        FlowRow(spacing: 8) {
-            advisorCard
+    var asks: some View {
+        FlowRow(spacing: 14, lineSpacing: 4) {
+            LinkButton(title: "Ask the advisor") { call.askAdvisor(i) }
+                .help("A second, independent agent reviews this question and its choices and gives an opinion")
             let ask = "What would you pick, and why?"
-            Button { call.sendChat(i, ask) } label: {
-                Text(ask).padding(.horizontal, 12).padding(.vertical, 6).overlay(Capsule().stroke(T.border)).contentShape(Capsule()).hoverTint(14)
-            }.buttonStyle(.plain).pointer()
+            LinkButton(title: "What would you pick?") { call.sendChat(i, ask) }.help("Asks: \(ask)")
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16).padding(.bottom, 12)
     }
 
     var composer: some View {
-        HStack(alignment: .bottom, spacing: 8) {
+        VStack(alignment: .leading, spacing: 0) {
             AttachArea(call: call, key: "q\(i).chat", text: $call.q[i].input,
-                       placeholder: "Ask about this question · /note text drafts a note · Enter to send",
-                       minHeight: 96, maxHeight: 320, submitOnEnter: true) { if !call.runSlash(i, call.q[i].input) { call.sendChat(i, call.q[i].input) } }
-            if busy {
-                Button { call.stopChat() } label: {
-                    Image(systemName: "stop.fill").font(.system(size: 13)).frame(width: 38, height: 38)
-                        .background(RoundedRectangle(cornerRadius: 10).fill(Color(NSColor.controlBackgroundColor)))
-                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(T.border))
-                        .contentShape(RoundedRectangle(cornerRadius: 10))
-                }.buttonStyle(.plain).pointer().help("Stop the answer")
-            }
-            sendButton
+                       placeholder: labs.enabled.contains(.slashPalette) ? "Ask about this question, or type /" : "Ask about this question",
+                       minHeight: 35, maxHeight: 240, submitOnEnter: true, onSubmit: send, look: .bare)
+                .foregroundColor(T.ink)
+                .help("Enter sends, Shift-Enter adds a line. /note and some words drafts a note.")
+                .padding(.horizontal, 2).padding(.top, 3)
+                .disabled(!call.live)
+            HStack(spacing: 5) {
+                ModelPicker(call: call)
+                CostMeter(call: call)
+                Spacer(minLength: 3)
+                sendButton
+            }.padding(.leading, 6).padding(.trailing, 12).padding(.top, 2).padding(.bottom, 10)
         }
-        .padding(12)
-        .disabled(!call.live)
+        .background(RoundedRectangle(cornerRadius: 10).fill(T.pop).shadow(color: T.dim.opacity(0.25), radius: 6, y: 2))
+        .padding(.horizontal, 16).padding(.bottom, 14)
     }
 }
 
@@ -162,15 +141,33 @@ extension ChatPane {
             || !(call.attachments[key] ?? []).isEmpty || !(call.pastes[key] ?? []).isEmpty
     }
 
+    func send() { if !call.runSlash(i, call.q[i].input) { call.sendChat(i, call.q[i].input) } }
+
     var sendButton: some View {
-        Button { if !call.runSlash(i, call.q[i].input) { call.sendChat(i, call.q[i].input) } } label: {
-            Image(systemName: "arrow.up").font(.system(size: 14, weight: .bold)).frame(width: 38, height: 38)
-                .foregroundColor(T.inkText)
-                .background(RoundedRectangle(cornerRadius: 10).fill(T.ink))
-                .contentShape(RoundedRectangle(cornerRadius: 10))
+        Button(action: send) {
+            Image(systemName: "arrow.up").font(.system(size: 12, weight: .bold)).frame(width: 24, height: 24)
+                .foregroundColor(T.onAccent).background(Circle().fill(T.accent)).contentShape(Circle())
         }
-        .buttonStyle(.plain).pointer(active: canSend).opacity(canSend ? 1 : 0.35)
-        .disabled(!canSend).help("Send (Enter)")
+        .buttonStyle(Unfaded()).pointer(active: canSend).opacity(call.live ? 1 : 0.4)
+        .disabled(!canSend || !call.live).help("Send (Enter)").accessibilityLabel("Send (Enter)")
+    }
+}
+
+struct Unfaded: ButtonStyle {
+    func makeBody(configuration c: Configuration) -> some View { c.label.opacity(c.isPressed ? 0.7 : 1) }
+}
+
+/// At most 80% of the pane, which is the offered width plus its 16 of padding on each side.
+struct TrailingBubble: Layout {
+    private func fit(_ s: LayoutSubview, _ width: CGFloat?) -> CGSize {
+        s.sizeThatFits(ProposedViewSize(width: width.map { min($0, ($0 + 32) * 0.8) }, height: nil))
+    }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let own = fit(subviews[0], proposal.width)
+        return CGSize(width: proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? own.width, height: own.height)
+    }
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews[0].place(at: CGPoint(x: b.maxX, y: b.minY), anchor: .topTrailing, proposal: ProposedViewSize(fit(subviews[0], b.width)))
     }
 }
 
@@ -202,16 +199,17 @@ struct PasteChip: View {
             HStack(spacing: 6) {
                 Image(systemName: "paperclip")
                 Button { open.on.toggle() } label: {
-                    HStack(spacing: 4) { Text(paste.label); Image(systemName: open.on ? "chevron.up" : "chevron.down") }
+                    HStack(spacing: 4) { Text(paste.label).lineLimit(1); Image(systemName: open.on ? "chevron.up" : "chevron.down") }.contentShape(Rectangle())
                 }.buttonStyle(.plain).pointer()
-                if let r = onRemove { Button(action: r) { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain).pointer() }
+                if let r = onRemove {
+                    Button(action: r) { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain).pointer().help("Remove pasted text").accessibilityLabel("Remove pasted text")
+                }
             }
-            .font(.callout).padding(.horizontal, 8).padding(.vertical, 4)
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(T.border))
+            .font(.system(size: 12, weight: .medium))
             if open.on {
-                ScrollView { Text(paste.text).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(8) }
-                    .frame(maxHeight: 200).background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.07)))
+                ScrollView { Text(paste.text).font(.system(size: 11, design: .monospaced)).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading) }
+                    .frame(maxHeight: 200)
             }
         }
     }
@@ -255,68 +253,82 @@ struct MsgView: View {
     }
 
     var mine: some View {
-        VStack(alignment: .trailing, spacing: 4) {
-            Text("You · \(hhmm(msg.time))").font(.caption).foregroundColor(T.muted)
-            HStack(alignment: .top, spacing: 8) {
-                Spacer(minLength: 40)
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(msg.images, id: \.self) { p in
-                        if let img = NSImage(contentsOfFile: p) {
-                            Image(nsImage: img).resizable().scaledToFit().frame(maxWidth: 220, maxHeight: 140)
-                                .clipShape(RoundedRectangle(cornerRadius: 8))
-                                .onTapGesture { call.bigImage = p }.pointer()
-                        }
+        let shape = UnevenRoundedRectangle(topLeadingRadius: 12, bottomLeadingRadius: 12, bottomTrailingRadius: 3, topTrailingRadius: 12)
+        return TrailingBubble {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(msg.images, id: \.self) { p in
+                    if let img = NSImage(contentsOfFile: p) {
+                        Image(nsImage: img).resizable().scaledToFit().frame(maxWidth: 220, maxHeight: 140)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .onTapGesture { call.bigImage = p }.pointer()
                     }
-                    if !msg.text.isEmpty { Text(msg.text).textSelection(.enabled) }
-                    ForEach(msg.pasted) { p in PasteChip(paste: p).colorScheme(.dark) }
                 }
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .foregroundColor(T.inkText)
-                .background(RoundedRectangle(cornerRadius: 16).fill(T.ink))
-                Image(systemName: "person.fill").frame(width: 28, height: 28)
-                    .foregroundColor(T.inkText).background(Circle().fill(T.ink))
+                if !msg.text.isEmpty { Text(msg.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
+                ForEach(msg.pasted) { p in PasteChip(paste: p) }
             }
-        }.frame(maxWidth: .infinity, alignment: .trailing)
+            .font(.system(size: 14, weight: .medium)).lineSpacing(TextKind.body.leading)
+            .padding(.horizontal, 13).padding(.vertical, 10)
+            .foregroundColor(T.onAccent)
+            .background(shape.fill(T.accent))
+            .help(hhmm(msg.time))
+            .accessibilityElement(children: .contain).accessibilityLabel("Your message")
+        }
     }
 
     var theirs: some View {
         let (shown, pick) = splitPick(msg.text, call: call)
-        return VStack(alignment: .leading, spacing: 4) {
-            Text(msg.live ? "Assistant · writing…" : "Assistant · \(hhmm(msg.time))").font(.caption).foregroundColor(T.muted)
-            HStack(alignment: .top, spacing: 8) {
-                Image(systemName: "sparkle").frame(width: 28, height: 28).overlay(Circle().stroke(T.border))
-                VStack(alignment: .leading, spacing: 6) {
-                    bubble(shown)
-                    if !msg.live && !msg.failed && !msg.text.isEmpty {
-                        FlowRow(spacing: 6) {
-                            small("Copy", "doc.on.doc") {
-                                NSPasteboard.general.clearContents()
-                                NSPasteboard.general.setString(shown, forType: .string)
-                            }
-                            if call.live {
-                                small(added ? "Added to note" : "Add to note", added ? "checkmark" : "square.and.pencil") {
-                                    let n = call.q[i].note
-                                    let add = noteSection(shown) ?? shown
-                                    call.q[i].note = n.isEmpty ? add : n + "\n" + add
-                                    call.noteTyped(i)
-                                    call.cueNote(i, "Added to the note for Q\(i + 1)")
-                                    withAnimation(Motion.quick) { addedFlag.on = true }
-                                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [addedFlag] in withAnimation(Motion.quick) { addedFlag.on = false } }
-                                }.foregroundColor(added ? T.accent : T.ink)
-                            }
-                            if call.live, labs.enabled.contains(.checkClaim), !call.chatBusy { small("Verify", "checkmark.seal") { call.verifyReply(i, shown) } }
-                            if call.live, let p = pick { pickButton(p) }
-                        }
-                        if labs.enabled.contains(.confidence), let b = splitReply(msg.text).block { ConfidenceView(call: call, i: i, block: b) }
-                        if call.live, labs.enabled.contains(.chips), call.threads[i].last(where: { !$0.mine && $0.action == nil })?.id == msg.id {
-                            let chips = replyChips(splitReply(msg.text).block)
-                            if !chips.isEmpty { ReplyChipsView(call: call, i: i, chips: chips) }
-                        }
-                    }
+        let finished = !msg.live && !msg.failed && !msg.text.isEmpty
+        let chips = call.live && labs.enabled.contains(.chips) && call.threads[i].last(where: { !$0.mine && $0.action == nil })?.id == msg.id
+            ? replyChips(splitReply(msg.text).block) : []
+        let offered = finished && call.live ? pick : nil
+        return HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "sparkles").font(.system(size: 11, weight: .semibold)).foregroundColor(Tint.purple.fg)
+                .frame(width: 24, height: 24).background(Circle().fill(Tint.purple.bg)).padding(.top, 6)
+                .accessibilityLabel("Assistant")
+            VStack(alignment: .leading, spacing: 4) {
+                bubble(shown).help(hhmm(msg.time))
+                if msg.live { writing } else if finished { replyTools(shown) }
+                if labs.enabled.contains(.confidence), let b = splitReply(msg.text).block { ConfidenceView(call: call, i: i, block: b).padding(.top, 4) }
+                if offered != nil || !chips.isEmpty {
+                    FlowRow(spacing: 14, lineSpacing: 6) {
+                        if let p = offered { pickButton(p) }
+                        ReplyChipsView(call: call, i: i, chips: chips)
+                    }.padding(.top, 6)
                 }
-                Spacer(minLength: 20)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    var writing: some View {
+        HStack(spacing: 8) {
+            Text("Writing…").font(.system(size: 12, weight: .medium)).foregroundColor(T.muted).lineLimit(1)
+            Spacer(minLength: 8)
+            ToolButton(title: "Stop", icon: "square") { call.stopChat() }.help("Stop the answer")
+        }.padding(.trailing, -8).frame(height: 26)
+    }
+
+    func replyTools(_ shown: String) -> some View {
+        FlowRow(spacing: 0) {
+            if call.live {
+                ToolButton(title: added ? "Added to note" : "Add to note", icon: added ? "checkmark" : "square.and.pencil", active: added) {
+                    let n = call.q[i].note
+                    let add = noteSection(shown) ?? shown
+                    call.q[i].note = n.isEmpty ? add : n + "\n" + add
+                    call.noteTyped(i)
+                    call.cueNote(i, "Added to the note for Q\(i + 1)")
+                    withAnimation(Motion.quick) { addedFlag.on = true }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [addedFlag] in withAnimation(Motion.quick) { addedFlag.on = false } }
+                }
+            }
+            if call.live, labs.enabled.contains(.checkClaim), !call.chatBusy {
+                ToolButton(title: "Verify", icon: "checkmark.seal") { call.verifyReply(i, shown) }
+            }
+            ToolButton(title: "Copy", icon: "doc.on.doc") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(shown, forType: .string)
+            }
+        }.padding(.horizontal, -8)
     }
 
     @ViewBuilder func pickButton(_ p: ChatPick) -> some View {
@@ -330,40 +342,33 @@ struct MsgView: View {
                 if p.q != call.tab { call.tab = p.q }
             }
         } label: {
-            HStack(spacing: 4) { Image(systemName: done ? "checkmark" : "checkmark.circle"); Text(done ? "Selected: \(names)" : "Select \(names)").lineLimit(1) }
-                .font(.caption.weight(.semibold)).padding(.horizontal, 8).padding(.vertical, 3)
-                .foregroundColor(T.accent)
-                .overlay(RoundedRectangle(cornerRadius: 6).stroke(T.accent.opacity(0.6)))
-        }.buttonStyle(.plain).disabled(done).pointer(active: !done)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                if done { Image(systemName: "checkmark") }
+                Text(done ? "Selected: \(names)" : "Select \(names)").multilineTextAlignment(.leading)
+            }
+            .font(.system(size: 12, weight: .medium)).foregroundColor(T.link).contentShape(Rectangle())
+        }.buttonStyle(Unfaded()).disabled(done).pointer(active: !done)
     }
 
-    @ViewBuilder func bubble(_ shown: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+    func bubble(_ shown: String) -> some View {
+        let shape = UnevenRoundedRectangle(topLeadingRadius: 12, bottomLeadingRadius: 3, bottomTrailingRadius: 12, topTrailingRadius: 12)
+        return Group {
             if shown.isEmpty {
                 Text(msg.tool ?? "Thinking…").italic().foregroundColor(T.muted)
             } else if msg.failed {
-                Text(msg.text).foregroundColor(.red)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle").accessibilityLabel("Failed")
+                    Text(msg.text).textSelection(.enabled)
+                }.foregroundColor(Tint.red.fg)
             } else {
                 MarkdownView(text: shown)
             }
-            if msg.live && !shown.isEmpty {
-                TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
-                    Text("▌").opacity(Int(ctx.date.timeIntervalSince1970 * 2) % 2 == 0 ? 1 : 0.1)
-                }
-            }
         }
         .fixedSize(horizontal: false, vertical: true)
-        .padding(.horizontal, 14).padding(.vertical, 10)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Color(nsColor: .textBackgroundColor)))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(T.border))
-    }
-
-    func small(_ title: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 4) { Image(systemName: icon); Text(title) }
-                .font(.caption).padding(.horizontal, 8).padding(.vertical, 3)
-                .overlay(RoundedRectangle(cornerRadius: 6).stroke(T.border)).hoverTint(6)
-        }.buttonStyle(.plain).pointer()
+        .type(.body).foregroundColor(T.ink)
+        .padding(.horizontal, 13).padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(shape.fill(msg.failed ? Tint.red.bg : T.bubble))
     }
 }
 
@@ -390,14 +395,13 @@ struct ModelPicker: View {
 
     var body: some View {
         Button { st.hot = prefs.model; st.open.toggle() } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "cpu")
+            HStack(spacing: 5) {
                 Text("\(shownModel) · \(prefs.effort.capitalized)").lineLimit(1)
-                Image(systemName: "chevron.down").font(.caption)
+                Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold))
             }
-            .padding(.horizontal, 10).padding(.vertical, 6)
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(T.border))
-            .contentShape(RoundedRectangle(cornerRadius: 8))
+            .font(.system(size: 12)).foregroundColor(T.muted)
+            .padding(.horizontal, 6).frame(height: 24)
+            .contentShape(Rectangle()).hoverTint(6)
         }
         .buttonStyle(.plain).pointer().fixedSize()
         .accessibilityLabel("Model and effort: \(Prefs.modelName(prefs.model)), \(prefs.effort) effort")
@@ -414,7 +418,7 @@ struct ModelPicker: View {
 
     var panel: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 6) {
+            HStack(alignment: .top, spacing: 12) {
                 VStack(spacing: 2) {
                     ForEach(Prefs.models, id: \.id) { m in
                         PickerRow(title: m.name, checked: current == m.id, lit: st.hot == m.id, chevron: true) {
@@ -423,7 +427,6 @@ struct ModelPicker: View {
                         } hover: { if $0 { st.hot = m.id } }
                     }
                 }.frame(width: 150)
-                Rectangle().fill(T.border).frame(width: 1)
                 VStack(spacing: 2) {
                     ForEach(Prefs.efforts, id: \.self) { e in
                         PickerRow(title: e.capitalized, checked: current == st.hot && prefs.effort == e, lit: false, chevron: false) {
@@ -433,8 +436,8 @@ struct ModelPicker: View {
                     }
                 }.frame(width: 118)
             }
-            Text("Applies from your next message").font(.caption).foregroundColor(T.muted).padding(.horizontal, 10)
-        }.padding(8).fixedSize()
+            Text("Applies from your next message").type(.tiny).foregroundColor(T.muted).padding(.horizontal, 8)
+        }.padding(8).fixedSize().background(T.pop)
     }
 }
 
@@ -450,16 +453,17 @@ struct PickerRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                Image(systemName: "checkmark").font(.caption.weight(.semibold)).opacity(checked ? 1 : 0).frame(width: 12)
+                Image(systemName: "checkmark").font(.system(size: 11, weight: .semibold)).opacity(checked ? 1 : 0).frame(width: 12)
                 Text(title).lineLimit(1).fixedSize()
                 Spacer(minLength: 8)
-                if chevron { Image(systemName: "chevron.right").font(.caption2).foregroundColor(T.muted) }
+                if chevron { Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundColor(T.muted) }
             }
-            .padding(.horizontal, 8).padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: 6).fill(over.on || lit ? T.faint : Color.clear))
+            .font(.system(size: 13)).foregroundColor(T.ink)
+            .padding(.horizontal, 8).frame(height: 28)
+            .background(RoundedRectangle(cornerRadius: 6).fill(over.on || lit ? T.fill : Color.clear))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain).pointer()
+        .buttonStyle(.plain).pointer().accessibilityAddTraits(checked ? .isSelected : [])
         .onHover { over.on = $0; hover($0) }
     }
 }

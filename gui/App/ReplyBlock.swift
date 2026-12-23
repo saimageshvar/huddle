@@ -74,20 +74,15 @@ extension CallModel {
     }
 }
 
+/// The buttons a reply offers, as links. It adds no container of its own, so the row around it lays them out.
 struct ReplyChipsView: View {
     @ObservedObject var call: CallModel
     let i: Int
     let chips: [ReplyChip]
     var body: some View {
-        FlowRow(spacing: 6) {
-            ForEach(chips) { c in
-                Button { animate { call.runChip(i, c) } } label: {
-                    HStack(spacing: 4) { Image(systemName: c.say == nil ? "wand.and.stars" : "text.bubble"); Text(c.label).lineLimit(2).multilineTextAlignment(.leading) }
-                        .font(.caption.weight(.semibold)).padding(.horizontal, 9).padding(.vertical, 4)
-                        .foregroundColor(T.accent).background(RoundedRectangle(cornerRadius: 12).fill(T.accent.opacity(0.08)))
-                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(T.accent.opacity(0.5))).hoverTint(12)
-                }.buttonStyle(.plain).pointer()
-            }
+        ForEach(chips) { c in
+            LinkButton(title: c.label) { animate { call.runChip(i, c) } }
+                .help(c.say == nil ? "Makes this change; you can undo it" : "Sends this to the assistant")
         }
     }
 }
@@ -95,6 +90,7 @@ struct ReplyChipsView: View {
 /// Lays children out left to right, wrapping to new lines.
 struct FlowRow: Layout {
     var spacing: CGFloat = 6
+    var lineSpacing: CGFloat? = nil
 
     /// Its own size, or squeezed into the row when it is wider than that.
     private func size(_ s: LayoutSubview, _ w: CGFloat) -> CGSize {
@@ -107,7 +103,7 @@ struct FlowRow: Layout {
         var x: CGFloat = 0, y: CGFloat = 0, line: CGFloat = 0, maxX: CGFloat = 0
         for s in subviews {
             let sz = size(s, w)
-            if x > 0 && x + sz.width > w { x = 0; y += line + spacing; line = 0 }
+            if x > 0 && x + sz.width > w { x = 0; y += line + (lineSpacing ?? spacing); line = 0 }
             x += sz.width + spacing; line = max(line, sz.height); maxX = max(maxX, x - spacing)
         }
         return CGSize(width: maxX, height: y + line)
@@ -116,7 +112,7 @@ struct FlowRow: Layout {
         var x = b.minX, y = b.minY, line: CGFloat = 0
         for s in subviews {
             let sz = size(s, b.width)
-            if x > b.minX && x + sz.width > b.maxX + 0.5 { x = b.minX; y += line + spacing; line = 0 }
+            if x > b.minX && x + sz.width > b.maxX + 0.5 { x = b.minX; y += line + (lineSpacing ?? spacing); line = 0 }
             s.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(sz))
             x += sz.width + spacing; line = max(line, sz.height)
         }
@@ -132,15 +128,15 @@ struct ConfidenceView: View {
         let level = (block["confidence"] as? String ?? "").lowercased()
         let dissent = block["dissent"] as? String ?? ""
         if ["high", "medium", "low"].contains(level) {
-            VStack(alignment: .leading, spacing: 4) {
-                FlowRow(spacing: 6) {
-                    Image(systemName: level == "high" ? "gauge.with.dots.needle.67percent" : level == "medium" ? "gauge.with.dots.needle.50percent" : "gauge.with.dots.needle.0percent")
-                    Text("Assistant's confidence: \(level)").fontWeight(.semibold)
-                    if level == "low" && call.live { LinkButton(title: "Ask the advisor") { call.askAdvisor(i) } }
-                }.font(.caption).foregroundColor(level == "low" ? T.note : T.muted)
+            FlowRow(spacing: 8, lineSpacing: 4) {
+                Tag(text: "\(level.capitalized) confidence", tint: level == "high" ? .green : level == "medium" ? .gray : .yellow)
+                    .accessibilityLabel("Assistant's confidence: \(level)")
+                    .help("The assistant's own confidence in what it recommends")
                 if !dissent.isEmpty {
-                    Text(inlineMarkdown("Strongest case against: " + dissent)).font(.caption).foregroundColor(T.muted).fixedSize(horizontal: false, vertical: true)
+                    Text(inlineMarkdown("Strongest case against: " + dissent)).font(.system(size: 12)).foregroundColor(T.muted)
+                        .fixedSize(horizontal: false, vertical: true).padding(.top, 1)
                 }
+                if level == "low" && call.live { LinkButton(title: "Ask the advisor") { call.askAdvisor(i) }.padding(.top, 1) }
             }
         }
     }

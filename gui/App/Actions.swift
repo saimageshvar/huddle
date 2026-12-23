@@ -287,27 +287,51 @@ struct ActionRow: View {
     let msg: ChatMsg
     var body: some View {
         if let n = msg.action {
-            HStack(spacing: 8) {
-                Image(systemName: n.confirm == nil ? "wand.and.stars" : "questionmark.circle").foregroundColor(T.accent)
-                Text(n.confirm == .sendAnswers ? "Send \(call.answeredCount) of \(call.q.count) answers to the agent?" : n.summary).font(.callout).foregroundColor(n.undone ? T.muted : T.ink).strikethrough(n.undone)
-                Spacer(minLength: 8)
-                if n.confirm != nil {
-                    if let r = n.resolution { Text(r).font(.caption).foregroundColor(T.muted) }
-                    else if call.live {
-                        LinkButton(title: "Cancel") { animate { call.resolveAction(i, msg.id, accept: false) } }
-                        LinkButton(title: n.confirm == .dismiss ? "Dismiss" : n.confirm == .sendAnswers ? "Send" : "Remember") { call.resolveAction(i, msg.id, accept: true) }
-                    }
-                } else if n.undone {
-                    Text("Undone").font(.caption).foregroundColor(T.muted)
-                } else if call.live {
-                    LinkButton(title: "↩ Undo") { animate { call.undoAction(i, msg.id) } }
-                    let n = call.turnUndoCount(i, msg.id)
-                    if n > 1 { LinkButton(title: "↩ Undo all \(n)") { animate { call.undoTurn(i, msg.id) } } }
-                }
+            Group {
+                if n.confirm == nil { done(n) }
+                else if n.resolution == nil && call.live { asking(n) }
+                else { HStack(alignment: .firstTextBaseline, spacing: 8) { mark(n); words(n); Spacer(minLength: 8); Text(n.resolution ?? "").type(.meta).foregroundColor(T.muted) } }
             }
-            .padding(.horizontal, 12).padding(.vertical, 8)
-            .background(RoundedRectangle(cornerRadius: 10).fill(T.accent.opacity(0.08)))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(T.accent.opacity(0.35)))
+            .padding(.vertical, 2)
+        }
+    }
+
+    func mark(_ n: ActionNote) -> some View {
+        Image(systemName: n.confirm == nil ? "checkmark" : "questionmark.circle").font(.system(size: 13, weight: .medium))
+            .foregroundColor(T.ai).frame(width: 16).accessibilityLabel(n.confirm == nil ? "Changed" : "Needs your yes")
+    }
+
+    func words(_ n: ActionNote) -> some View {
+        Text(n.confirm == .sendAnswers ? "Send \(call.answeredCount) of \(call.q.count) answers to the agent?" : n.summary)
+            .type(.small).foregroundColor(n.undone ? T.muted : T.ink).strikethrough(n.undone).fixedSize(horizontal: false, vertical: true)
+    }
+
+    func done(_ n: ActionNote) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            mark(n)
+            words(n)
+            Spacer(minLength: 8)
+            if n.undone {
+                Text("Undone").type(.meta).foregroundColor(T.muted)
+            } else if call.live {
+                LinkButton(title: "Undo") { animate { call.undoAction(i, msg.id) } }.fixedSize()
+                let rows = call.turnUndoCount(i, msg.id)
+                if rows > 1 { LinkButton(title: "Undo all \(rows)") { animate { call.undoTurn(i, msg.id) } }.fixedSize() }
+            }
+        }
+    }
+
+    func asking(_ n: ActionNote) -> some View {
+        let buttons = HStack(spacing: 8) {
+            TextButton(title: "Cancel") { animate { call.resolveAction(i, msg.id, accept: false) } }
+            PrimaryButton(title: n.confirm == .dismiss ? "Dismiss" : n.confirm == .sendAnswers ? "Send" : "Remember") { call.resolveAction(i, msg.id, accept: true) }
+        }.fixedSize()
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { mark(n); words(n).fixedSize(); Spacer(minLength: 8); buttons }
+            VStack(alignment: .trailing, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) { mark(n); words(n); Spacer(minLength: 0) }
+                buttons
+            }
         }
     }
 }

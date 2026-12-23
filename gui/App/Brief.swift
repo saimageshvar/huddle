@@ -128,27 +128,26 @@ struct BriefCard: View {
 struct StoryHeader: View {
     @ObservedObject var call: CallModel
     @ObservedObject var labs = Labs.shared
-    @StateObject private var open = Flag(true)
+    @StateObject private var open: Flag
     @StateObject private var whole = Flag()
+    init(call: CallModel, open: Bool = false) { self.call = call; _open = StateObject(wrappedValue: Flag(open)) }
     var body: some View {
         if labs.enabled.contains(.storySoFar), let b = call.brief, b.loading || b.story != nil {
-            VStack(alignment: .leading, spacing: 6) {
-                Button { withAnimation(Motion.quick) { open.on.toggle() } } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "book")
-                        Text("Story so far").fontWeight(.semibold)
-                        if b.loading { ProgressView().controlSize(.mini) }
-                        Spacer()
-                        Image(systemName: open.on ? "chevron.up" : "chevron.down")
-                    }.font(.caption).foregroundColor(T.muted).contentShape(Rectangle())
-                }.buttonStyle(.plain).pointer()
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Disclosure(title: "Story so far", open: open.on) { withAnimation(Motion.quick) { open.on.toggle() } }
+                    if b.loading { ProgressView().controlSize(.mini) }
+                }
                 if open.on, let st = b.story {
-                    Text(inlineMarkdown(st)).font(.callout).lineLimit(whole.on ? nil : 5).fixedSize(horizontal: false, vertical: true).transition(.opacity)
-                    if st.count > 200 { LinkButton(title: whole.on ? "Show less" : "Show all") { withAnimation(Motion.quick) { whole.on.toggle() } } }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(inlineMarkdown(st)).type(.small).foregroundColor(T.muted).lineLimit(whole.on ? nil : 5)
+                            .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        if st.count > 200 { LinkButton(title: whole.on ? "Show less" : "Show all") { withAnimation(Motion.quick) { whole.on.toggle() } } }
+                    }.padding(.leading, 17).transition(.opacity)
                 }
             }
-            .padding(.horizontal, 16).padding(.vertical, 8)
-            .background(T.page)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 5)
             .onAppear { call.startBrief() }
         }
     }
