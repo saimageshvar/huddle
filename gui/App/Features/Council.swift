@@ -3,15 +3,15 @@ import SwiftUI
 /// Three independent reviewers with different priorities vote on the options at the same time.
 struct Council: LabFeature {
     let title = "Ask the council"
-    let blurb = "Three reviewers vote separately: a maintainer who lives with the code, a skeptic who looks for how each option fails, and a goal keeper who holds it to what you asked for. Their votes show on the options, with each one's reason."
+    let blurb = "Three reviewers vote separately: a maintainer who lives with the code, a skeptic who looks for how each option fails, and a goal keeper who holds it to what you asked for. Their votes show on the options, and each one's reason opens beside them."
     let group = LabGroup.decide
     let usesTokens = true
 
     func view(_ slot: LabSlot) -> AnyView? {
         switch slot {
-        case .tools(let c, let i): return AnyView(CouncilButton(call: c, st: c.lab(CouncilVotes.self), i: i))
+        case .tools(let c, let i): return AnyView(CouncilButton(call: c, st: c.lab(CouncilVotes.self), peek: c.peek, i: i))
         case .option(let c, let i, let oi): return AnyView(CouncilMarks(st: c.lab(CouncilVotes.self), i: i, oi: oi))
-        case .answers(let c, let i): return AnyView(CouncilCard(call: c, st: c.lab(CouncilVotes.self), i: i))
+        case .peek(let c, let i): return AnyView(CouncilPeek(call: c, st: c.lab(CouncilVotes.self), i: i))
         default: return nil
         }
     }
@@ -85,10 +85,16 @@ final class CouncilVotes: LabState {
 struct CouncilButton: View {
     let call: CallModel
     @ObservedObject var st: CouncilVotes
+    @ObservedObject var peek: PeekState
     let i: Int
     var body: some View {
-        LabButton(title: st.votes[i]?.isEmpty == false ? "Vote again" : "Ask the council", icon: "person.3", active: st.asked.contains(i)) { animate { st.ask(call, i) } }
-            .disabled(st.busy(i)).help("A maintainer, a skeptic and a goal keeper vote separately on the options")
+        LabButton(title: "Ask the council", icon: "person.2", active: peek.side[i] == "Council") { press() }
+            .help("A maintainer, a skeptic and a goal keeper vote separately on the options")
+    }
+
+    func press() {
+        call.openPeek(i, "Council")
+        if !st.asked.contains(i) { animate { st.ask(call, i) } }
     }
 }
 
@@ -99,40 +105,48 @@ struct CouncilMarks: View {
     var body: some View {
         let who = councillors.indices.filter { st.votes[i]?[$0]?.picks.contains(oi) == true }
         if !who.isEmpty {
-            HStack(spacing: 6) {
+            HStack(spacing: 4) {
                 ForEach(who, id: \.self) { k in
-                    HStack(spacing: 3) { Image(systemName: councillors[k].icon); Text(councillors[k].name) }
-                        .font(.caption.weight(.medium)).foregroundColor(T.accent).padding(.horizontal, 7).padding(.vertical, 2)
-                        .background(Capsule().fill(T.accent.opacity(0.12)))
+                    Image(systemName: councillors[k].icon).font(.system(size: 10, weight: .semibold)).foregroundColor(Tint.gray.fg)
+                        .frame(width: 20, height: 20).background(Circle().fill(Tint.gray.bg))
+                        .help("\(councillors[k].name) picks this: \(st.votes[i]?[k]?.reason ?? "")")
+                        .accessibilityElement().accessibilityLabel("\(councillors[k].name) picks this")
                 }
-            }.padding(.top, 3).transition(.opacity)
+            }.transition(.opacity)
         }
     }
 }
 
-struct CouncilCard: View {
+struct CouncilPeek: View {
     let call: CallModel
     @ObservedObject var st: CouncilVotes
     let i: Int
     var body: some View {
-        if st.asked.contains(i) {
-            LabCardBox(icon: "person.3", title: st.busy(i) ? "The council is voting" : st.summary(call, i).isEmpty ? "The council could not vote" : st.summary(call, i),
-                       onClose: st.busy(i) ? nil : { animate { st.asked.remove(i); st.votes[i] = nil } }) {
-                ForEach(councillors.indices, id: \.self) { k in
-                    HStack(alignment: .top, spacing: 8) {
-                        Image(systemName: councillors[k].icon).foregroundColor(T.accent).frame(width: 18)
-                        if let v = st.votes[i]?[k] {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(councillors[k].name + " picks " + (v.picks.isEmpty ? "none of these" : v.picks.map { "\($0 + 1). \(cleanLabel(call.request.questions[i].options[$0].label).0)" }.joined(separator: ", "))).fontWeight(.medium)
-                                Text(councillors[k].role.prefix(1).uppercased() + councillors[k].role.dropFirst()).font(.caption).foregroundColor(T.muted)
-                                Text(inlineMarkdown(v.reason)).font(.callout)
-                                if !v.worry.isEmpty { Text(inlineMarkdown("Would change my mind: " + v.worry)).font(.caption).foregroundColor(T.muted) }
-                            }.fixedSize(horizontal: false, vertical: true)
-                        } else if st.busy(i) { Text(councillors[k].name).fontWeight(.medium); Text(councillors[k].role).foregroundColor(T.muted); ProgressView().controlSize(.mini) }
-                        else { Text(councillors[k].name + " did not answer").foregroundColor(T.muted) }
-                    }
-                }
-            }
-        }
+        let busy = st.busy(i), summary = st.summary(call, i)
+        VStack(alignment: .leading, spacing: 17) {
+            PeekTitle(busy ? "The council is voting" : summary.isEmpty ? "The council could not vote" : summary)
+            ForEach(councillors.indices, id: \.self) { k in reviewer(k, busy) }
+            if !busy, call.live { LinkButton(title: "Vote again") { animate { st.ask(call, i) } } }
+            Labs.shared.active.first { $0.id == "MissingOption" }?.view(.peek(call, i)).environment(\.belowAnother, true)
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    func reviewer(_ k: Int, _ busy: Bool) -> some View {
+        let who = councillors[k], role = who.role.prefix(1).uppercased() + who.role.dropFirst()
+        return HStack(alignment: .top, spacing: 10) {
+            Image(systemName: who.icon).font(.system(size: 10, weight: .semibold)).foregroundColor(Tint.gray.fg)
+                .frame(width: 20, height: 20).background(Circle().fill(Tint.gray.bg)).help(role).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                if let v = st.votes[i]?[k] {
+                    (Text(who.name).fontWeight(.semibold) + Text(" picks " + (v.picks.isEmpty ? "none of these" : v.picks.map { "\($0 + 1)" }.joined(separator: ", ")))).type(.small)
+                        .help(([role] + v.picks.map { "\($0 + 1). \(cleanLabel(call.request.questions[i].options[$0].label).0)" }).joined(separator: "\n"))
+                    Text(inlineMarkdown(v.reason)).type(.small)
+                    if !v.worry.isEmpty { Text(inlineMarkdown("Would change my mind: " + v.worry)).type(.meta).foregroundColor(T.muted) }
+                } else if busy {
+                    HStack(spacing: 8) { Text(who.name).type(.small).fontWeight(.semibold); ProgressView().controlSize(.mini).accessibilityLabel("Thinking") }
+                    Text(role).type(.meta).foregroundColor(T.muted)
+                } else { Text(who.name + " did not answer").type(.small).foregroundColor(T.muted) }
+            }.foregroundColor(T.ink).fixedSize(horizontal: false, vertical: true)
+        }.accessibilityElement(children: .combine)
     }
 }

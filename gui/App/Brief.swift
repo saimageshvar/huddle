@@ -82,10 +82,19 @@ extension CallModel {
     }
 }
 
+final class BriefClosed: LabState {
+    @Published var questions = Set<Int>()
+    /// Shown in full; it starts short so its arrival hardly moves the options.
+    @Published var whole = Set<Int>()
+}
+
+/// "You should know", under the question's title.
 struct BriefCard: View {
     @ObservedObject var call: CallModel
     @ObservedObject var labs = Labs.shared
+    @ObservedObject var closed: BriefClosed
     let i: Int
+    init(call: CallModel, i: Int) { self.call = call; self.i = i; closed = call.lab(BriefClosed.self) }
     var body: some View {
         VStack(spacing: 0) { content }
             .onAppear { call.startBrief() }
@@ -93,30 +102,33 @@ struct BriefCard: View {
     }
 
     @ViewBuilder var content: some View {
-        if let b = call.brief, labs.enabled.contains(.arrivalBrief) || labs.enabled.contains(.storySoFar) {
+        if let b = call.brief {
             let pts = labs.enabled.contains(.arrivalBrief) ? b.points.filter { $0.q < 0 || $0.q == i } : []
-            if labs.enabled.contains(.arrivalBrief) && b.skipped && !b.loading {
-                HStack(spacing: 6) {
-                    Image(systemName: "lightbulb").foregroundColor(T.note)
-                    Text("Looks simple, so You should know skipped the deep read.").foregroundColor(T.muted)
-                    LinkButton(title: "Check anyway") { call.startBrief(force: true) }.fixedSize()
-                }.font(.caption)
-            } else if labs.enabled.contains(.arrivalBrief) && (b.loading || !pts.isEmpty || b.error != nil) {
-                VStack(alignment: .leading, spacing: 8) {
-                    if b.loading || !pts.isEmpty {
-                        Label("You should know", systemImage: "lightbulb.fill").font(.caption.weight(.semibold)).foregroundColor(T.note)
-                        if b.loading {
-                            HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Reading the conversation…").foregroundColor(T.muted) }
-                        }
-                        ForEach(Array(pts.enumerated()), id: \.offset) { _, p in
-                            HStack(alignment: .top, spacing: 6) { Text("•"); Text(inlineMarkdown(p.text)).fixedSize(horizontal: false, vertical: true) }.font(.callout)
+            if labs.enabled.contains(.arrivalBrief) {
+                if b.loading {
+                    BusyLine(text: "Reading the conversation for things you should know…").frame(minHeight: 37)
+                } else if b.skipped {
+                    HStack(spacing: 8) {
+                        Text("Looks simple, so You should know skipped the deep read.").type(.meta).foregroundColor(T.muted)
+                        LinkButton(title: "Check anyway") { call.startBrief(force: true) }.fixedSize()
+                    }
+                } else if let e = b.error {
+                    HStack(spacing: 8) { Text(e).type(.meta).foregroundColor(T.muted); LinkButton(title: "Try again") { call.startBrief(force: true) }.fixedSize() }
+                } else if !pts.isEmpty && !closed.questions.contains(i) {
+                    let whole = closed.whole.contains(i)
+                    let long = pts.count > 1 || pts[0].text.count > 160
+                    Callout(tint: .yellow, icon: "lightbulb",
+                            actionTitle: !long ? nil : whole ? "Show less" : pts.count > 1 ? "\(pts.count - 1) more" : "Show all",
+                            action: { withAnimation(Motion.quick) { if closed.whole.remove(i) == nil { closed.whole.insert(i) } } },
+                            onClose: { withAnimation(Motion.quick) { _ = closed.questions.insert(i) } }) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(Array((whole ? pts : Array(pts.prefix(1))).enumerated()), id: \.offset) { n, p in
+                                (n == 0 ? Text("You should know. ").fontWeight(.semibold) + Text(inlineMarkdown(p.text)) : Text(inlineMarkdown(p.text)))
+                                    .lineLimit(whole ? nil : 2)
+                            }
                         }
                     }
-                    if let e = b.error { HStack(spacing: 8) { Text(e).foregroundColor(T.muted); LinkButton(title: "Try again") { call.startBrief(force: true) } }.font(.caption) }
                 }
-                .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 12).fill(T.note.opacity(0.08)))
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(T.note.opacity(0.35)))
             }
         }
     }
@@ -126,27 +138,28 @@ struct BriefCard: View {
 struct StoryHeader: View {
     @ObservedObject var call: CallModel
     @ObservedObject var labs = Labs.shared
-    @StateObject private var open = Flag(true)
+    @StateObject private var open: Flag
     @StateObject private var whole = Flag()
+    init(call: CallModel, open: Bool = false) { self.call = call; _open = StateObject(wrappedValue: Flag(open)) }
     var body: some View {
         if labs.enabled.contains(.storySoFar), let b = call.brief, b.loading || b.story != nil {
-            VStack(alignment: .leading, spacing: 6) {
-                Button { withAnimation(Motion.quick) { open.on.toggle() } } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "book")
-                        Text("Story so far").fontWeight(.semibold)
-                        if b.loading { ProgressView().controlSize(.mini) }
-                        Spacer()
-                        Image(systemName: open.on ? "chevron.up" : "chevron.down")
-                    }.font(.caption).foregroundColor(T.muted).contentShape(Rectangle())
-                }.buttonStyle(.plain).pointer()
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Disclosure(title: "Story so far", open: open.on) { withAnimation(Motion.quick) { open.on.toggle() } }
+                    if b.loading { ProgressView().controlSize(.mini) }
+                }
                 if open.on, let st = b.story {
-                    Text(inlineMarkdown(st)).font(.callout).lineLimit(whole.on ? nil : 5).fixedSize(horizontal: false, vertical: true).transition(.opacity)
-                    if st.count > 200 { LinkButton(title: whole.on ? "Show less" : "Show all") { withAnimation(Motion.quick) { whole.on.toggle() } } }
+                    VStack(alignment: .leading, spacing: 4) {
+                        let text = Text(inlineMarkdown(st)).type(.small).foregroundColor(T.muted).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        if whole.on {
+                            ScrollView { text.frame(maxWidth: .infinity, alignment: .leading) }.frame(maxHeight: 180).fixedSize(horizontal: false, vertical: true)
+                        } else { text.lineLimit(5) }
+                        if st.count > 200 { LinkButton(title: whole.on ? "Show less" : "Show all") { withAnimation(Motion.quick) { whole.on.toggle() } } }
+                    }.padding(.leading, 17).transition(.opacity)
                 }
             }
-            .padding(.horizontal, 16).padding(.vertical, 8)
-            .background(T.page)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 5)
             .onAppear { call.startBrief() }
         }
     }

@@ -4,67 +4,75 @@ func dynamicColor(light: NSColor, dark: NSColor) -> NSColor {
     NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light }
 }
 
+private func hex(_ v: UInt32) -> NSColor {
+    NSColor(srgbRed: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1)
+}
+private func pair(_ light: UInt32, _ dark: UInt32) -> NSColor { dynamicColor(light: hex(light), dark: hex(dark)) }
+private func color(_ light: UInt32, _ dark: UInt32) -> Color { Color(nsColor: pair(light, dark)) }
+
+/// The colours of docs/design/README.md. One meaning each.
 enum T {
-    static let accentNS = dynamicColor(light: NSColor(srgbRed: 0.04, green: 0.42, blue: 1, alpha: 1), dark: NSColor(srgbRed: 0.30, green: 0.58, blue: 1, alpha: 1))
-    static let pageNS = dynamicColor(light: .white, dark: NSColor(srgbRed: 0.08, green: 0.09, blue: 0.12, alpha: 1))
-    static let accent = Color(nsColor: accentNS)
+    static let accentNS = pair(0x1f6fc4, 0x2a76c9)
+    static let pageNS = pair(0xffffff, 0x191919)
+    static let inkNS = pair(0x2c2c2b, 0xf0efed)
+    static let mutedNS = pair(0x65635f, 0xa8a5a0)
     static let page = Color(nsColor: pageNS)
-    static let border = accent.opacity(0.25)
-    static let faint = accent.opacity(0.07)
-    static let done = Color(nsColor: dynamicColor(light: NSColor(srgbRed: 0.10, green: 0.62, blue: 0.30, alpha: 1), dark: NSColor(srgbRed: 0.30, green: 0.80, blue: 0.48, alpha: 1)))
-    static let note = Color(nsColor: dynamicColor(light: NSColor(srgbRed: 0.90, green: 0.50, blue: 0.05, alpha: 1), dark: NSColor(srgbRed: 1, green: 0.66, blue: 0.25, alpha: 1)))
-    static let muted = Color.secondary
-    static let ink = accent
-    static let inkText = Color.white
+    /// The agent strip, the assistant and side peeks.
+    static let side = color(0xf9f8f7, 0x202020)
+    static let ink = Color(nsColor: inkNS)
+    static let muted = Color(nsColor: mutedNS)
+    /// Tables only.
+    static let line = color(0xe9e8e5, 0x2f2f2d)
+    /// Fields and the open tab.
+    static let fill = color(0xf0efed, 0x2a2a29)
+    /// Under a pressed or hovered thing that already sits on `fill` or `side`.
+    static let fillStrong = color(0xe5e3e0, 0x383836)
+    /// Next, Send, ticked marks and the user's own messages.
+    static let accent = Color(nsColor: accentNS)
+    static let onAccent = Color.white
+    static let link = color(0x1a62b0, 0x7db4ef)
+    static let pick = color(0xe5f2fc, 0x233850)
+    static let knob = color(0x8c8984, 0x7f7c77)
+    /// The assistant's messages.
+    static let bubble = color(0xffffff, 0x2f2f2e)
+    /// Menus, centre peeks and the message box: whatever floats.
+    static let pop = color(0xffffff, 0x252525)
+    static let done = color(0x2f7d54, 0x6cc293)
+    static let warn = color(0xa8720b, 0xe0ac45)
+    static let ai = color(0x8250b4, 0xc39be8)
+    static let toast = color(0x2c2c2b, 0xf0efed)
+    static let onToast = color(0xffffff, 0x191919)
+    static let dim = Color(nsColor: dynamicColor(light: NSColor(srgbRed: 0.08, green: 0.08, blue: 0.07, alpha: 0.34), dark: NSColor(white: 0, alpha: 0.55)))
 }
 
-struct Chip: View {
-    let text: String
-    var body: some View {
-        Text(text).font(.caption)
-            .padding(.horizontal, 6).padding(.vertical, 1)
-            .overlay(RoundedRectangle(cornerRadius: 4).stroke(T.border))
-    }
+/// A pale fill and the text colour that reads on it.
+struct Tint {
+    let bg: Color
+    let fg: Color
+    static let blue = Tint(bg: color(0xe5f2fc, 0x2b4866), fg: color(0x1d5488, 0xb5d6f7))
+    static let green = Tint(bg: color(0xe8f1ec, 0x263d30), fg: color(0x24613f, 0xa3d6b8))
+    static let yellow = Tint(bg: color(0xf9f3dc, 0x443a1f), fg: color(0x6b4a08, 0xf0d48c))
+    static let orange = Tint(bg: color(0xfbebde, 0x53361f), fg: color(0x85460f, 0xf3c199))
+    static let red = Tint(bg: color(0xfce9e7, 0x502c29), fg: color(0x9a2f27, 0xf2b4ae))
+    static let purple = Tint(bg: color(0xf3ebf9, 0x3c2d47), fg: color(0x69408a, 0xd9bdf0))
+    static let pink = Tint(bg: color(0xfae9f1, 0x4e2b3c), fg: color(0x8f2f62, 0xf0b3d0))
+    static let gray = Tint(bg: color(0xf0efed, 0x383836), fg: color(0x55534e, 0xcfccc6))
 }
 
-struct PrimaryButton: View {
-    let title: String
-    var icon: String? = nil
-    var enabled = true
-    var shortcut: KeyboardShortcut? = nil
-    let action: () -> Void
-    @StateObject private var hover = Flag()
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) { if let i = icon { Image(systemName: i) }; Text(title) }.fontWeight(.semibold)
-                .padding(.horizontal, 16).padding(.vertical, 8)
-                .foregroundColor(T.inkText)
-                .background(RoundedRectangle(cornerRadius: 8).fill(T.ink.opacity(enabled ? (hover.on ? 0.82 : 1) : 0.35)))
-        }.buttonStyle(.plain).disabled(!enabled).keyboardShortcut(shortcut).pointer(active: enabled)
-        .onHover { h in withAnimation(Motion.quick) { hover.on = h } }
-    }
+/// Size and line height together, as size/line in the design.
+enum TextKind {
+    case page, peek, narrow, option, body, small, meta, tiny
+    /// 22/29, 18/24, 16/22, 14/21, 14/21, 13/19, 12/18, 11/16.
+    var size: CGFloat { switch self { case .page: 22; case .peek: 18; case .narrow: 16; case .option, .body: 14; case .small: 13; case .meta: 12; case .tiny: 11 } }
+    var weight: Font.Weight { switch self { case .page, .peek, .narrow: .bold; case .option: .semibold; default: .regular } }
+    var leading: CGFloat { switch self { case .page: 3; case .peek, .narrow: 2.5; case .option, .body: 4; case .small: 3; default: 2.5 } }
+    var font: Font { .system(size: size, weight: weight) }
 }
 
-struct OutlineButton: View {
-    let title: String
-    var icon: String? = nil
-    var shortcut: KeyboardShortcut? = nil
-    let action: () -> Void
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) { if let i = icon { Image(systemName: i) }; Text(title) }.padding(.horizontal, 12).padding(.vertical, 7)
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(T.border))
-                .hoverTint()
-        }.buttonStyle(.plain).keyboardShortcut(shortcut).pointer()
-    }
-}
-
-struct LinkButton: View {
-    let title: String
-    let action: () -> Void
-    var body: some View {
-        Button(action: action) { Text(title).underline().font(.callout) }.buttonStyle(.plain).pointer()
-    }
+extension View {
+    func type(_ k: TextKind) -> some View { font(k.font).lineSpacing(k.leading) }
+    /// The shadow of a thing that floats: menus and centre peeks.
+    func floating() -> some View { shadow(color: .black.opacity(0.18), radius: 15, y: 8) }
 }
 
 /// NSTextView draws the placeholder at the same inset as the text and cursor, so they cannot drift apart.
@@ -120,7 +128,7 @@ final class PlaceholderTextView: NSTextView {
         guard string.isEmpty else { return }
         let x = textContainerInset.width + (textContainer?.lineFragmentPadding ?? 0)
         let rect = NSRect(x: x, y: textContainerInset.height, width: max(1, bounds.width - x - textContainerInset.width), height: bounds.height)
-        (placeholder as NSString).draw(with: rect, options: [.usesLineFragmentOrigin], attributes: [.font: font ?? NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.placeholderTextColor])
+        (placeholder as NSString).draw(with: rect, options: [.usesLineFragmentOrigin], attributes: [.font: font ?? NSFont.systemFont(ofSize: 14), .foregroundColor: T.mutedNS])
     }
     override func didChangeText() { super.didChangeText(); needsDisplay = true }
 }
@@ -146,9 +154,9 @@ struct TextArea: NSViewRepresentable {
         tv.isRichText = false
         tv.allowsUndo = true
         tv.drawsBackground = false
-        tv.font = NSFont.preferredFont(forTextStyle: .body)
-        tv.textColor = .labelColor
-        tv.insertionPointColor = .labelColor
+        tv.font = NSFont.systemFont(ofSize: 14)
+        tv.textColor = T.inkNS
+        tv.insertionPointColor = T.accentNS
         tv.textContainerInset = Self.inset
         tv.textContainer?.lineFragmentPadding = 0
         tv.textContainer?.widthTracksTextView = true
@@ -204,7 +212,7 @@ struct TextArea: NSViewRepresentable {
     }
 }
 
-/// Boxed text area: the field plus its border, the look every text box in the app shares.
+/// A text area on the pale fill every field shares.
 struct BoxedTextArea: View {
     @Binding var text: String
     var placeholder = ""
@@ -214,9 +222,18 @@ struct BoxedTextArea: View {
     var autofocus = false
     var body: some View {
         TextArea(text: $text, placeholder: placeholder, minHeight: minHeight, submitOnEnter: submitOnEnter, onSubmit: onSubmit, autofocus: autofocus)
-            .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .textBackgroundColor)))
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(T.border))
+            .background(RoundedRectangle(cornerRadius: 8).fill(T.fill))
     }
+}
+
+/// How a text field sits on what is behind it.
+enum FieldLook {
+    /// Pale fill, on the page.
+    case filled
+    /// White with a blue edge: the own-answer field, the only field that sits on a filled row.
+    case ringed
+    /// Nothing of its own; the parent draws the surface.
+    case bare
 }
 
 /// The text box every answer, note and chat message uses: thumbnails of pasted images on top, text below.
@@ -229,6 +246,7 @@ struct AttachArea: View {
     var maxHeight: CGFloat = 160
     var submitOnEnter = false
     var onSubmit: (() -> Void)? = nil
+    var look = FieldLook.filled
 
     var body: some View {
         let imgs = call.attachments[key] ?? []
@@ -240,8 +258,7 @@ struct AttachArea: View {
                         ForEach(imgs) { a in
                             ZStack(alignment: .topTrailing) {
                                 Image(nsImage: a.image).resizable().scaledToFill()
-                                    .frame(width: 64, height: 64).clipShape(RoundedRectangle(cornerRadius: 8))
-                                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(T.border))
+                                    .frame(width: 64, height: 64).clipShape(RoundedRectangle(cornerRadius: 6))
                                     .onTapGesture { call.bigImage = a.path }.pointer()
                                 Button { call.removeImage(key, a.id) } label: {
                                     Image(systemName: "xmark.circle.fill").foregroundColor(T.ink)
@@ -262,8 +279,8 @@ struct AttachArea: View {
                      onPasteLongText: key.hasSuffix(".chat") ? { call.pastes[key, default: []].append(PastedText(text: $0)) } : nil,
                      key: key)
         }
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .textBackgroundColor)))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(T.border))
+        .background(RoundedRectangle(cornerRadius: look == .ringed ? 6 : 8).fill(look == .filled ? T.fill : look == .ringed ? T.page : Color.clear))
+        .overlay { if look == .ringed { RoundedRectangle(cornerRadius: 6).strokeBorder(T.accent, lineWidth: 2) } }
     }
 }
 

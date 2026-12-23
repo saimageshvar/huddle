@@ -42,7 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         let isReturn = e.keyCode == 36 || e.keyCode == 76
         if e.keyCode == 53 && !cmd { return escape(call, editing ? editor : nil) }
         if isReturn && cmd { return commandReturn(call) }
-        guard !cmd, !e.modifierFlags.contains(.shift), !editing, call.live, !call.sendBackOpen, call.bigImage == nil,
+        guard !cmd, !e.modifierFlags.contains(.shift), !editing, call.live, !call.sendBackOpen, call.bigImage == nil, call.peek.centre[call.tab] == nil,
               !(window.firstResponder is NSControl) else { return false }
         let t = call.tab, n = call.q.count
         if let d = Self.digitKeys[e.keyCode] {
@@ -75,6 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             return true
         case "c":
             reveal(questionPane: false, call)
+            call.closePeek(t)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [window] in
                 if let w = window, let f = Self.field("q\(t).chat", in: w.contentView) { w.makeFirstResponder(f) }
             }
@@ -94,6 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         if let ed = editor, ed.hasMarkedText() { return false }
         if call.bigImage != nil { call.bigImage = nil; return true }
         if call.sendBackOpen { animate { call.sendBackOpen = false }; return true }
+        if editor == nil, call.escapePeek() { return true }
         if editor != nil { window.makeFirstResponder(window.contentView); return true }
         guard call.live else { return false }
         if let a = escArmed, a.0 == call.id, Date().timeIntervalSince(a.1) < 3 {
@@ -173,6 +175,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 760),
                           styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
         window.title = "Huddle"
+        window.titlebarSeparatorStyle = .none
+        window.titlebarAppearsTransparent = true
         window.backgroundColor = T.pageNS
         window.minSize = NSSize(width: 1000, height: 560)
         window.delegate = self

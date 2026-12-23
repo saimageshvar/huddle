@@ -11,7 +11,9 @@ func testDecisionMap() {
             ["option": 1, "effects": [["text": "Sessions survive restarts", "tone": "good", "then": []], ["text": "One more service to watch", "tone": "bad", "then": [["text": "Needs an alert and an upgrade plan", "tone": "neutral"]]]]],
             ["option": 8, "effects": [["text": "x", "tone": "good", "then": []]]]]] }
     }
-    st.draw(c, 0)
+    let button = MapButton(call: c, st: st, peek: c.peek, i: 0)
+    button.press()
+    expect(c.peek.centre[0] == "DecisionMap", "the peek opens at once")
     wait(110) { st.busy.isEmpty }
     expect(st.error[0] == nil, "no error: \(st.error[0] ?? "")")
     let n = st.lanes[0] ?? []
@@ -21,5 +23,6 @@ func testDecisionMap() {
         expect(n[1].effects.reduce(0) { $0 + $1.count(.bad) } == 3, "later effects count too")
         c.select(0, 1)
     }
-    shot("map", MapPanel(call: c, st: st, i: 0), CGSize(width: 820, height: 580))
+    shot("map", RootView(store: store))
+    if !live { checkPeek(c, "DecisionMap", button.press) }
 }

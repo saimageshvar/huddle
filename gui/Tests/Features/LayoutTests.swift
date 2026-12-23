@@ -24,15 +24,16 @@ func testLayout() {
     c.clear(2)
     for oi in c.request.questions[0].options.indices { fits("option \(oi + 1)", narrow, OptionCard(call: c, i: 0, oi: oi, compact: true)) }
     fits("lab buttons", narrow, LabToolRow(call: c, i: 0))
-    fits("council", narrow, CouncilCard(call: c, st: c.lab(CouncilVotes.self), i: 0))
-    fits("weigh it up", narrow, MatrixCard(call: c, st: c.lab(Matrix.self), i: 0))
+    let peek = LayoutState.chatMin - 36
+    fits("council", peek, CouncilPeek(call: c, st: c.lab(CouncilVotes.self), i: 0))
+    fits("weigh it up", peek, MatrixPeek(call: c, st: c.lab(Matrix.self), i: 0))
     c.lab(Matrix.self).detailed = [0]
     c.lab(Matrix.self).rows[0]![0].weight = .skip; c.lab(Matrix.self).rows[0]![1] = MatrixRow(id: 1, name: "Little to run", scores: [4, 10, 8], why: ["", "", ""])
-    fits("weigh it up with a long winner", narrow, MatrixCard(call: c, st: c.lab(Matrix.self), i: 0))
-    fits("every score", narrow, MatrixCard(call: c, st: c.lab(Matrix.self), i: 0))
+    fits("weigh it up with a long winner", peek, MatrixPeek(call: c, st: c.lab(Matrix.self), i: 0))
+    fits("every score", peek, MatrixPeek(call: c, st: c.lab(Matrix.self), i: 0))
     c.lab(Matrix.self).detailed = []
     fits("something else", narrow, OtherCard(call: c, i: 0))
-    fits("what's missing", narrow, MissingCard(call: c, st: c.lab(Missing.self), i: 0))
+    fits("what's missing", peek, MissingPeek(call: c, st: c.lab(Missing.self), i: 0))
     fits("how sure", narrow, SurePicker(call: c, st: c.lab(Sureness.self), i: 0))
     fits("plain words", narrow, PlainToggle(call: c, st: c.lab(Plain.self), i: 0))
     fits("warnings", narrow, WarningList(call: c, i: 0))
@@ -62,7 +63,30 @@ func testLayout() {
     lay.zoomed = false
     c.tab = c.q.count
     shot("fit-review", r, CGSize(width: 1000, height: 1200))
-    shot("fit-map", MapPanel(call: c, st: c.lab(Maps.self), i: 0), CGSize(width: 820, height: 580))
+    c.tab = 0; lay.ratio = 0.95
+    NSApp.appearance = NSAppearance(named: .darkAqua)
+    c.openPeek(0, "Council"); shot("fit-council-dark", r, small)
+    c.openPeek(0, "DecisionMatrix"); shot("fit-weigh-dark", r, small)
+    c.openPeek(0, "DecisionMap", centre: true); shot("fit-map-dark", r, small)
+    NSApp.appearance = NSAppearance(named: .aqua)
+    let lanes = c.lab(Maps.self).lanes[0]!
+    c.lab(Maps.self).lanes[0] = (0..<4).flatMap { n in lanes.map { MapLane(id: $0.id + n * 3, name: $0.name, effects: $0.effects + $0.effects) } }
+    shot("fit-map-long", r, small)
+    c.lab(Maps.self).lanes[0] = lanes
+    lay.agentsOpen = true; shot("fit-map-agents", r, small); lay.agentsOpen = false
+    c.peek.centre[0] = nil
+    c.lab(Matrix.self).detailed = [0]
+    shot("fit-weigh-tall", r, CGSize(width: 1000, height: 1200))
+    c.openPeek(0, "Council"); shot("fit-council-tall", r, CGSize(width: 1000, height: 1200))
+    c.openPeek(0, "MissingOption"); shot("fit-missing", r, small)
+    let idea = c.lab(Missing.self).ideas[0]![0], old = c.q[0]
+    c.lab(Missing.self).use(c, 0, idea); c.lab(CouncilVotes.self).votes[0]![1] = nil
+    c.lab(Matrix.self).rows[0] = [0, 1, 2].map { MatrixRow(id: $0, name: "People stay signed in after a crash or a restart", scores: [5, 5, 5], why: ["", "", ""]) }
+    c.openPeek(0, "Council"); shot("fit-council-busy", r, small)
+    c.openPeek(0, "DecisionMatrix"); shot("fit-weigh-tied", r, small)
+    c.openPeek(0, "MissingOption"); c.q[0] = old
+    lay.zoomed = true; shot("fit-missing-zoomed", r, small); lay.zoomed = false
+    c.closePeek(0)
 }
 
 /// A question with long wording, an answer, a chat, and every lab's result filled in.

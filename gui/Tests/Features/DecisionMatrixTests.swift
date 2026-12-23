@@ -11,7 +11,9 @@ func testDecisionMatrix() {
             ["name": "Little to run", "scores": [3, 10, 10], "reasons": ["New service", "Nothing", "Nothing"]],
             ["name": "Broken row", "scores": [3], "reasons": ["x"]]]] }
     }
-    st.build(c, 0)
+    let button = MatrixButton(call: c, st: st, peek: c.peek, i: 0)
+    button.press()
+    expect(c.peek.side[0] == "DecisionMatrix", "the peek opens at once")
     wait(110) { st.busy.isEmpty }
     expect(st.error[0] == nil, "no error: \(st.error[0] ?? "")")
     if live { for r in st.rows[0] ?? [] { print("  LIVE", r.name, r.scores, r.why) }; return }
@@ -27,5 +29,9 @@ func testDecisionMatrix() {
     st.rows[0]![0].weight = .normal; st.rows[0]![1].weight = .high
     shot("matrix", RootView(store: store))
     st.detailed.insert(0)
-    shot("matrix-scores", MatrixCard(call: c, st: st, i: 0).padding(12), CGSize(width: 330, height: 560))
+    shot("matrix-scores", MatrixPeek(call: c, st: st, i: 0).padding(18), CGSize(width: 300, height: 760))
+    checkPeek(c, "DecisionMatrix", button.press)
+    st.rows[0] = nil; st.error[0] = "No answer"
+    checkPeek(c, "DecisionMatrix", button.press)
+    shot("matrix-error", RootView(store: store))
 }

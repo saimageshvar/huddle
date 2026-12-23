@@ -76,39 +76,60 @@ struct SnoozeMenu: View {
     let feature: Snooze
     @StateObject private var open = Flag()
     var body: some View {
-        LabButton(title: st.until == nil ? "Snooze" : "Wake", icon: st.until == nil ? "moon.zzz" : "sun.max") {
+        HeaderButton(title: st.until == nil ? "Snooze" : "Wake", icon: st.until == nil ? "moon" : "sun.max",
+                     help: st.until.map { "Snoozed until \(hhmm($0))" } ?? "Put this question aside for a while") {
             if st.until != nil { feature.wake(store, call, loud: false) } else { open.on = true }
         }
         .popover(isPresented: Binding(get: { open.on }, set: { open.on = $0 }), arrowEdge: .bottom) {
-            VStack(alignment: .leading, spacing: 2) {
-                item("15 minutes", Date().addingTimeInterval(900))
-                item("1 hour", Date().addingTimeInterval(3600))
-                item("Until 9:00", Snooze.morning())
-                Text("The agent keeps waiting and does nothing until you answer. After an hour or more, your answer tells it how long.")
-                    .font(.caption).foregroundColor(T.muted).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 10).padding(.vertical, 6)
-            }.padding(8).frame(width: 230)
+            SnoozePanel { open.on = false; feature.put(store, call, until: $0) }.background(T.pop)
         }
-    }
-
-    func item(_ t: String, _ d: Date) -> some View {
-        Button { open.on = false; feature.put(store, call, until: d) } label: {
-            HStack { Text(t); Spacer(); Text(hhmm(d)).foregroundColor(T.muted) }.padding(.horizontal, 10).padding(.vertical, 6).contentShape(Rectangle()).hoverTint(6)
-        }.buttonStyle(.plain).pointer()
     }
 }
 
+struct SnoozePanel: View {
+    let pick: (Date) -> Void
+    var body: some View {
+        let morning = Snooze.morning()
+        VStack(alignment: .leading, spacing: 0) {
+            item("15 minutes", Date().addingTimeInterval(900))
+            item("1 hour", Date().addingTimeInterval(3600))
+            item(Calendar.current.isDateInToday(morning) ? "This morning" : "Tomorrow morning", morning)
+            Text("The agent keeps waiting until you answer. After an hour or more, your answer tells it how long.")
+                .type(.tiny).foregroundColor(T.muted).fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 6)
+        }.padding(6).frame(width: 248)
+    }
+
+    func item(_ t: String, _ d: Date) -> some View { SnoozeItem(title: t, time: hhmm(d)) { pick(d) } }
+}
+
+struct SnoozeItem: View {
+    let title: String
+    let time: String
+    let action: () -> Void
+    @StateObject private var hover = Flag()
+    var body: some View {
+        Button(action: action) {
+            HStack { Text(title).font(.system(size: 13, weight: .medium)).foregroundColor(T.ink); Spacer(); Text(time).font(.system(size: 12).monospacedDigit()).foregroundColor(T.muted) }
+                .padding(.horizontal, 10).frame(height: 32)
+                .background(RoundedRectangle(cornerRadius: 6).fill(hover.on ? T.fill : Color.clear)).contentShape(Rectangle())
+        }.buttonStyle(.plain).pointer()
+        .onHover { h in withAnimation(Motion.quick) { hover.on = h } }
+    }
+}
+
+/// The second line of a snoozed row; Wake sits between the two lines, in room the row leaves for it.
 struct SnoozeLine: View {
     let store: Store
     let call: CallModel
     @ObservedObject var st: SnoozeState
     let feature: Snooze
+    static let wakeRoom: CGFloat = 42
     var body: some View {
         if let u = st.until {
-            HStack(spacing: 5) {
-                Image(systemName: "moon.zzz"); Text("Until \(hhmm(u))")
-                Text("·")
-                LinkButton(title: "Wake") { feature.wake(store, call, loud: false) }
-            }.font(.callout).foregroundColor(T.muted)
+            Text("Until \(hhmm(u))").font(.system(size: 11)).foregroundColor(T.muted).lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .trailing) { LinkButton(title: "Wake") { feature.wake(store, call, loud: false) }.fixedSize().offset(y: -9) }
         }
     }
 }

@@ -63,10 +63,11 @@ struct PlainToggle: View {
     @ObservedObject var st: Plain
     let i: Int
     var body: some View {
-        HStack(spacing: 8) {
-            if st.busy.contains(i) { BusyLine(text: "Rewriting in plain words…") }
-            else { LabButton(title: st.on.contains(i) ? "Show the original" : "Plain words", icon: "textformat.abc", active: st.on.contains(i)) { animate { st.toggle(call, i) } } }
-            if let e = st.error[i] { Text(e).font(.caption).foregroundColor(T.muted) }
+        if st.busy.contains(i) {
+            HStack(spacing: 6) { ProgressView().controlSize(.mini); Text("Rewriting in plain words…").type(.meta).foregroundColor(T.muted) }
+        } else {
+            LinkButton(title: st.on.contains(i) ? "Show the original" : "Plain words") { animate { st.toggle(call, i) } }.fixedSize()
         }
+        if let e = st.error[i] { Text(e).type(.meta).foregroundColor(T.muted) }
     }
 }
