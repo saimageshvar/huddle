@@ -82,7 +82,11 @@ extension CallModel {
     }
 }
 
-final class BriefClosed: LabState { @Published var questions = Set<Int>() }
+final class BriefClosed: LabState {
+    @Published var questions = Set<Int>()
+    /// Shown in full; it starts short so its arrival hardly moves the options.
+    @Published var whole = Set<Int>()
+}
 
 /// "You should know", under the question's title.
 struct BriefCard: View {
@@ -102,7 +106,7 @@ struct BriefCard: View {
             let pts = labs.enabled.contains(.arrivalBrief) ? b.points.filter { $0.q < 0 || $0.q == i } : []
             if labs.enabled.contains(.arrivalBrief) {
                 if b.loading {
-                    BusyLine(text: "Reading the conversation for things you should know…")
+                    BusyLine(text: "Reading the conversation for things you should know…").frame(minHeight: 37)
                 } else if b.skipped {
                     HStack(spacing: 8) {
                         Text("Looks simple, so You should know skipped the deep read.").type(.meta).foregroundColor(T.muted)
@@ -111,10 +115,16 @@ struct BriefCard: View {
                 } else if let e = b.error {
                     HStack(spacing: 8) { Text(e).type(.meta).foregroundColor(T.muted); LinkButton(title: "Try again") { call.startBrief(force: true) }.fixedSize() }
                 } else if !pts.isEmpty && !closed.questions.contains(i) {
-                    Callout(tint: .yellow, icon: "lightbulb", onClose: { withAnimation(Motion.quick) { _ = closed.questions.insert(i) } }) {
+                    let whole = closed.whole.contains(i)
+                    let long = pts.count > 1 || pts[0].text.count > 160
+                    Callout(tint: .yellow, icon: "lightbulb",
+                            actionTitle: !long ? nil : whole ? "Show less" : pts.count > 1 ? "\(pts.count - 1) more" : "Show all",
+                            action: { withAnimation(Motion.quick) { if closed.whole.remove(i) == nil { closed.whole.insert(i) } } },
+                            onClose: { withAnimation(Motion.quick) { _ = closed.questions.insert(i) } }) {
                         VStack(alignment: .leading, spacing: 4) {
-                            ForEach(Array(pts.enumerated()), id: \.offset) { n, p in
+                            ForEach(Array((whole ? pts : Array(pts.prefix(1))).enumerated()), id: \.offset) { n, p in
                                 (n == 0 ? Text("You should know. ").fontWeight(.semibold) + Text(inlineMarkdown(p.text)) : Text(inlineMarkdown(p.text)))
+                                    .lineLimit(whole ? nil : 2)
                             }
                         }
                     }

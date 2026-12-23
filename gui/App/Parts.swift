@@ -31,7 +31,7 @@ struct PrimaryButton: View {
                 .font(.system(size: large ? 14 : 13, weight: .medium))
                 .padding(.horizontal, large ? 20 : 12).frame(height: large ? 38 : 32)
                 .foregroundColor(T.onAccent)
-                .background(RoundedRectangle(cornerRadius: large ? 8 : 6).fill(T.accent.opacity(enabled ? (hover.on ? 0.88 : 1) : 0.4)))
+                .background(RoundedRectangle(cornerRadius: large ? 8 : 6).fill(T.accent.opacity(enabled ? (hover.on ? 0.88 : 1) : 0.75)))
         }.buttonStyle(.plain).disabled(!enabled).keyboardShortcut(shortcut).pointer(active: enabled)
         .onHover { h in withAnimation(Motion.quick) { hover.on = h } }
     }
@@ -160,7 +160,7 @@ struct Disclosure: View {
 }
 
 private struct AnyInsettableShape: InsettableShape {
-    private let draw: (CGRect) -> Path
+    private let draw: @Sendable (CGRect) -> Path
     private var by: CGFloat = 0
     init<S: InsettableShape>(_ s: S) { draw = { s.path(in: $0) } }
     func path(in r: CGRect) -> Path { draw(r.insetBy(dx: by, dy: by)) }
