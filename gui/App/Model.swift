@@ -73,6 +73,8 @@ final class CallModel: ObservableObject, Identifiable {
     @Published var unread = 0
     @Published var kbFocus: [Int: Int] = [:]
     @Published var noteOpen: Set<Int> = []
+    /// Long notes opened past their usual height.
+    @Published var noteBig: Set<Int> = []
     @Published var noteCue: [Int: Int] = [:]
     @Published var noteJump: [Int: Int] = [:]
     @Published var waitingOn: [Int: String] = [:]

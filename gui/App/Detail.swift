@@ -210,15 +210,22 @@ struct QuestionColumn: View {
     let i: Int
     let width: CGFloat
     static let narrow: CGFloat = 420
+    @StateObject private var tall = Length(760)
     var body: some View {
         VStack(spacing: 0) {
             QuestionHeader(store: store, call: call)
             QuestionTabs(call: call)
             ClosedNotice(call: call).padding(.horizontal, width < Self.narrow ? 8 : 16).padding(.top, 8)
             QuestionView(call: call, i: i, compact: width < Self.narrow).id(i).clipped()
-            BottomBar(store: store, call: call, i: i, width: width).id(i)
+            BottomBar(store: store, call: call, i: i, width: width, tall: tall.value).id(i)
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall.value = $0 }
     }
+}
+
+final class Length: ObservableObject {
+    @Published var value: CGFloat
+    init(_ v: CGFloat) { value = v }
 }
 
 /// Question and side pane, with the draggable divider and the strip a folded pane leaves.
@@ -254,35 +261,33 @@ struct SplitPane: View {
     }
 }
 
-/// Lab buttons, the note and the one solid button; never scrolls.
+/// Lab buttons, then the note with How sure, Draft and the one solid button in it; never scrolls.
 struct BottomBar: View {
     let store: Store
     @ObservedObject var call: CallModel
     let i: Int
     let width: CGFloat
+    /// The height of the whole column, which the note may take a part of.
+    var tall: CGFloat = 760
     var body: some View {
         let narrow = width < QuestionColumn.narrow
         VStack(alignment: .leading, spacing: 8) {
             LabToolRow(call: call, i: i).padding(.leading, 4)
-            // "Send without answering" leaves no room for a note beside it.
-            let row = call.single && width < 560 ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 8)) : AnyLayout(HStackLayout(alignment: .bottom, spacing: 10))
-            row {
-                NoteBox(call: call, i: i).environment(\.iconsOnly, narrow)
-                NextButton(store: store, call: call)
-            }
-        }.padding(.horizontal, narrow ? 16 : 28).padding(.top, 8).padding(.bottom, 16)
+            NoteBox(call: call, i: i, column: tall, next: NextButton(store: store, call: call, small: true))
+        }.padding(.horizontal, narrow ? 8 : 16).padding(.top, 8).padding(.bottom, 16)
     }
 }
 
 struct NextButton: View {
     let store: Store
     @ObservedObject var call: CallModel
+    var small = false
     var body: some View {
         if call.single {
-            PrimaryButton(title: call.answeredCount > 0 ? "Send answer" : "Send without answering", enabled: call.live, large: true) { store.respond(call, call.answerResponse()) }
+            PrimaryButton(title: call.answeredCount > 0 ? "Send answer" : "Send without answering", enabled: call.live, large: !small) { store.respond(call, call.answerResponse()) }
                 .fixedSize().help("Return, or ⌘↩ from anywhere")
         } else {
-            PrimaryButton(title: call.tab + 1 < call.q.count ? "Next" : "Review", large: true) { call.advance() }.fixedSize().help("Return")
+            PrimaryButton(title: call.tab + 1 < call.q.count ? "Next" : "Review", large: !small) { call.advance() }.fixedSize().help("Return")
         }
     }
 }
@@ -622,47 +627,73 @@ struct OtherCard: View {
 
 struct NoteBox: View {
     @ObservedObject var call: CallModel
+    @ObservedObject var labs = Labs.shared
     let i: Int
     /// Straight on the page, with the parent's own heading and How sure.
     var plain = false
+    /// The height of the column around it; the note takes at most a part.
+    var column: CGFloat = 760
+    /// The button that moves on, which closes the row under the text.
+    var next: NextButton? = nil
+    @StateObject private var width = Length(0)
     @StateObject private var glow = Flag()
-    @StateObject private var hover = Flag()
 
     var body: some View {
+        let limit = max(95, min(column * 0.28, 200)), room = max(limit, column * 0.5), big = call.noteBig.contains(i)
+        let full = width.value > 0 ? TextArea.height(of: call.q[i].note, width: width.value - (plain ? 20 : 4)) : 0
         VStack(alignment: .leading, spacing: 6) {
-            DraftLine(call: call, i: i, draft: draft)
-            HStack(alignment: .top, spacing: 0) {
-                if !plain {
-                    Image(systemName: "square.and.pencil").font(.system(size: 14, weight: .medium)).foregroundColor(T.muted)
-                        .frame(width: 16, height: 38).padding(.leading, 12)
+            DraftLine(call: call, i: i, linked: plain, draft: draft).disabled(!call.live)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .top, spacing: 0) {
+                    AttachArea(call: call, key: "q\(i).note", text: Binding(get: { call.q[i].note }, set: { call.q[i].note = $0; call.noteTyped(i) }),
+                               placeholder: "Note for the agent", minHeight: 35, maxHeight: big ? room : limit, look: .bare)
+                        .padding(.vertical, 1.5).padding(.leading, plain ? -10 : 2).padding(.trailing, plain ? 0 : 2)
+                        .help("Anything the agent should know. Paste a picture with ⌘V.").disabled(!call.live)
+                    if plain, full > limit { sizeButton(big).frame(height: 38) }
                 }
-                AttachArea(call: call, key: "q\(i).note", text: Binding(get: { call.q[i].note }, set: { call.q[i].note = $0; call.noteTyped(i) }),
-                           placeholder: "Note for the agent", minHeight: 35, maxHeight: 95, look: .bare)
-                    .padding(.vertical, 1.5).padding(.leading, plain ? -10 : 0).help("Anything the agent should know. Paste a picture with ⌘V.")
-                HStack(spacing: 2) {
-                    if redraft {
-                        IconButton(icon: "sparkles", help: "Draft from discussion: write the note from your chat about this question") { draft() }.opacity(hover.on ? 1 : 0)
-                    }
-                    if !plain { Slot(.note(call, i)) }
-                }.frame(height: 38).padding(.trailing, plain ? 0 : 8)
+                if !plain {
+                    ViewThatFits(in: .horizontal) { tools(full > limit, big, short: false); tools(full > limit, big, short: true) }
+                        .padding(.leading, 6).padding(.trailing, 8).padding(.bottom, 8)
+                }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width.value = $0 }
             .background(RoundedRectangle(cornerRadius: 8).fill(T.accent.opacity(glow.on ? 0.28 : 0)))
             .background(RoundedRectangle(cornerRadius: 8).fill(plain ? Color.clear : T.fill))
-            .onHover { h in withAnimation(Motion.quick) { hover.on = h } }
             .accessibilityElement(children: .contain)
-            .accessibilityActions { if redraft { Button("Draft from discussion") { draft() } } }
         }
-        .disabled(!call.live)
         .onChange(of: call.noteCue[i]) { _ in
             glow.on = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [glow] in withAnimation(.easeOut(duration: 1.6)) { glow.on = false } }
         }
     }
 
-    /// A note of your own keeps the draft within reach without a line of its own.
-    var redraft: Bool {
+    func tools(_ overflows: Bool, _ big: Bool, short: Bool) -> some View {
+        HStack(spacing: 2) {
+            Group {
+                Slot(.note(call, i))
+                if canDraft {
+                    if short { IconButton(icon: "sparkles", help: draftHelp) { draft() } }
+                    else { ToolButton(title: "Draft from chat", icon: "sparkles") { draft() }.help(draftHelp) }
+                }
+            }.disabled(!call.live).environment(\.iconsOnly, short)
+            Spacer(minLength: 4)
+            if overflows { sizeButton(big) }
+            next
+        }.frame(minHeight: 32)
+    }
+
+    private var draftHelp: String { "Draft from chat: write the note from your chat about this question" }
+
+    func sizeButton(_ big: Bool) -> some View {
+        IconButton(icon: big ? "chevron.down" : "chevron.up", help: big ? "Smaller note" : "Bigger note") {
+            if big { call.noteBig.remove(i) } else { call.noteBig.insert(i) }
+        }
+    }
+
+    var canDraft: Bool {
         let st = call.q[i]
-        return call.live && !st.note.isEmpty && !st.drafted && !st.drafting && st.draftStatus == nil && !call.threads[i].isEmpty
+        return !st.drafted && !st.drafting && st.draftStatus == nil && !call.threads[i].isEmpty
+            && !(st.note.isEmpty && labs.enabled.contains(.ghostNote) && call.ghostNote(i) != nil)
     }
 
     func draft() {
@@ -677,6 +708,8 @@ struct DraftLine: View {
     @ObservedObject var call: CallModel
     @ObservedObject var labs = Labs.shared
     let i: Int
+    /// Offers the draft here, for a note without a row of its own under it.
+    var linked = true
     let draft: () -> Void
     var body: some View {
         let st = call.q[i]
@@ -695,7 +728,7 @@ struct DraftLine: View {
                 if st.noteBackup != nil { LinkButton(title: "Undo") { call.undoDraft(i) } }
                 LinkButton(title: "Draft again", action: draft)
             }
-        } else if st.note.isEmpty, !call.threads[i].isEmpty, !(labs.enabled.contains(.ghostNote) && call.ghostNote(i) != nil) {
+        } else if linked, st.note.isEmpty, !call.threads[i].isEmpty, !(labs.enabled.contains(.ghostNote) && call.ghostNote(i) != nil) {
             DraftLink(call: call, i: i, action: draft)
         }
     }
