@@ -56,7 +56,7 @@ func testQuestionLook() {
     let two = noteHeight()
     c.q[3].note = String(repeating: "word ", count: 400)
     let full = noteHeight()
-    expect(one > 30 && one < 40 && two > one + 10 && full > 85 && full < 105, "the note grows from one line and stops: \(one), \(two), \(full)")
+    expect(one > 30 && one < 40 && two > one + 10 && full > 150 && full <= 200, "the note grows from one line and stops: \(one), \(two), \(full)")
     w.contentView = nil
 
     c.clear(0); c.q[0].previewOpen = nil

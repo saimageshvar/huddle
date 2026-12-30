@@ -25,6 +25,7 @@ The pictures here are the target. They are drawn at 1180 x 760 (`s2` at 1000 x 5
 4. The question never moves. Long results open in a peek, not between the options.
 5. One meaning per colour, always with an icon, word or shape too.
 6. No borders and no divider lines, except hairlines in tables. Panes differ by background: `T.page` for the question, `T.side` for the strip, the assistant and side peeks.
+7. The note is one box across the question, like the chat box: text on top, How sure, Draft and Next in one row under it. It grows with the text to 200, then scrolls and offers an arrow to open further. The pictures here still show the older one-line note.
 
 ## Measures
 

@@ -179,19 +179,32 @@ struct TextArea: NSViewRepresentable {
     func updateNSView(_ sv: NSScrollView, context: Context) {
         context.coordinator.parent = self
         guard let tv = sv.documentView as? PlaceholderTextView else { return }
-        if tv.string != text { tv.string = text }
+        if tv.string != text { tv.string = text; sv.invalidateIntrinsicContentSize() }
         tv.placeholder = placeholder
         tv.onPasteImage = onPasteImage
         tv.onPasteLongText = onPasteLongText
         tv.needsDisplay = true
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView sv: NSScrollView, context: Context) -> CGSize? {
-        guard let tv = sv.documentView as? NSTextView, let lm = tv.layoutManager, let tc = tv.textContainer else { return nil }
-        let w = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? (sv.bounds.width > 0 ? sv.bounds.width : 300)
-        tc.containerSize = NSSize(width: max(1, w - 2 * Self.inset.width), height: .greatestFiniteMagnitude)
+    private static let ruler: (NSTextStorage, NSLayoutManager, NSTextContainer) = {
+        let s = NSTextStorage(), lm = NSLayoutManager(), tc = NSTextContainer()
+        tc.lineFragmentPadding = 0
+        lm.addTextContainer(tc); s.addLayoutManager(lm)
+        return (s, lm, tc)
+    }()
+
+    /// Measured apart from the view on screen, which may still hold the text from before a change.
+    static func height(of text: String, width: CGFloat) -> CGFloat {
+        let (s, lm, tc) = ruler
+        tc.containerSize = NSSize(width: max(1, width - 2 * inset.width), height: .greatestFiniteMagnitude)
+        s.setAttributedString(NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 14)]))
         lm.ensureLayout(for: tc)
-        let used = lm.usedRect(for: tc).height + 2 * Self.inset.height
+        return lm.usedRect(for: tc).height + 2 * inset.height
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView sv: NSScrollView, context: Context) -> CGSize? {
+        let w = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? (sv.bounds.width > 0 ? sv.bounds.width : 300)
+        let used = Self.height(of: text, width: w)
         sv.hasVerticalScroller = used > maxHeight
         return CGSize(width: w, height: min(max(used, minHeight), maxHeight))
     }

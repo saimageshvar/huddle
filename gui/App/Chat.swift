@@ -84,6 +84,7 @@ struct ChatPane: View {
                 if ScrollIntent.shared.userIsScrolling { follow.on = away < 40 }
             }
             .onChange(of: thread.last?.text) { _, _ in if follow.on { proxy.scrollTo("end") } }
+            .onChange(of: thread.last?.steps.count) { _, _ in if follow.on { proxy.scrollTo("end") } }
             .onChange(of: thread.count) { _, _ in
                 if thread.last?.mine == true { follow.on = true }
                 if follow.on { proxy.scrollTo("end") }
@@ -302,10 +303,18 @@ struct MsgView: View {
 
     var writing: some View {
         HStack(spacing: 8) {
-            Text("Writing…").font(.system(size: 12, weight: .medium)).foregroundColor(T.muted).lineLimit(1)
+            TimelineView(.periodic(from: msg.time, by: 1)) { t in
+                Text("\(msg.text.isEmpty || !msg.steps.isEmpty ? "Working" : "Writing")… \(elapsed(t.date))")
+                    .font(.system(size: 12, weight: .medium).monospacedDigit()).foregroundColor(T.muted).lineLimit(1)
+            }
             Spacer(minLength: 8)
             ToolButton(title: "Stop", icon: "square") { call.stopChat() }.help("Stop the answer")
         }.padding(.trailing, -8).frame(height: 26)
+    }
+
+    private func elapsed(_ now: Date) -> String {
+        let s = max(0, Int(now.timeIntervalSince(msg.time)))
+        return s < 60 ? "\(s)s" : "\(s / 60)m \(s % 60)s"
     }
 
     func replyTools(_ shown: String) -> some View {
@@ -354,14 +363,17 @@ struct MsgView: View {
         let shape = UnevenRoundedRectangle(topLeadingRadius: 12, bottomLeadingRadius: 3, bottomTrailingRadius: 12, topTrailingRadius: 12)
         return Group {
             if shown.isEmpty {
-                Text(msg.tool ?? "Thinking…").italic().foregroundColor(T.muted)
+                StepList(steps: msg.steps)
             } else if msg.failed {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Image(systemName: "exclamationmark.triangle").accessibilityLabel("Failed")
                     Text(msg.text).textSelection(.enabled)
                 }.foregroundColor(Tint.red.fg)
             } else {
-                MarkdownView(text: shown)
+                VStack(alignment: .leading, spacing: 10) {
+                    MarkdownView(text: shown)
+                    if msg.live, !msg.steps.isEmpty { StepList(steps: msg.steps) }
+                }
             }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -369,6 +381,26 @@ struct MsgView: View {
         .padding(.horizontal, 13).padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(shape.fill(msg.failed ? Tint.red.bg : T.bubble))
+    }
+}
+
+/// The newest steps of a reply being worked on: a tick for what is finished, and what is happening now.
+struct StepList: View {
+    let steps: [ChatStep]
+    static let most = 5
+    var body: some View {
+        let hidden = max(0, steps.count - StepList.most)
+        VStack(alignment: .leading, spacing: 5) {
+            if hidden > 0 { Text("\(hidden) earlier step\(hidden == 1 ? "" : "s")").foregroundColor(T.muted) }
+            ForEach(Array(steps.enumerated()).suffix(StepList.most), id: \.offset) { _, s in
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: s.done ? "checkmark" : "arrow.right").font(.system(size: 10, weight: .semibold)).frame(width: 12)
+                        .accessibilityLabel(s.done ? "Done" : "Now")
+                    Text(s.label).lineLimit(2)
+                }.foregroundColor(s.done ? T.muted : T.ink)
+            }
+            if steps.allSatisfy(\.done) { Text("Thinking…").italic().foregroundColor(T.muted) }
+        }.type(.small)
     }
 }
 
