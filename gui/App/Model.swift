@@ -30,6 +30,8 @@ struct PastedText: Identifiable {
     var label: String { "Pasted · \(lines) lines · " + (bytes >= 1024 ? String(format: "%.1f KB", Double(bytes) / 1024) : "\(bytes) B") }
 }
 
+struct ChatStep: Identifiable { let id: String; let label: String; var done = false }
+
 struct ChatMsg: Identifiable {
     let id = UUID()
     let mine: Bool
@@ -38,7 +40,8 @@ struct ChatMsg: Identifiable {
     var live = false
     var req: Int? = nil
     var failed = false
-    var tool: String? = nil
+    /// What the assistant has looked at since its last words, newest last.
+    var steps: [ChatStep] = []
     var images: [String] = []
     var pasted: [PastedText] = []
     var action: ActionNote? = nil
@@ -329,7 +332,6 @@ final class CallModel: ObservableObject, Identifiable {
             let take = String(pending.prefix(n))
             streamBuf[r] = String(pending.dropFirst(take.count))
             threads[qi][i].text += take
-            threads[qi][i].tool = nil
         }
         if all { streamBuf = [:] } else if streamBuf.values.contains(where: { !$0.isEmpty }) { queueFlush() }
     }
@@ -347,30 +349,33 @@ final class CallModel: ObservableObject, Identifiable {
         return true
     }
 
-    private func handle(_ r: Int, _ kind: SideAgent.Kind, _ text: String) {
+    func handle(_ r: Int, _ kind: SideAgent.Kind, _ text: String) {
         if kind == .cost { noteCost(Double(text) ?? 0); return }
         guard let (qi, rk) = target(r) else { return }
         if rk == "chat", kind == .done || kind == .split || kind == .error, drainFirst(r, kind, text) { return }
         if kind == .error { waitingOn[qi] = nil }
         switch (rk, kind) {
         case ("chat", .delta):
+            if let i = bubbleIndex(qi, r, create: false), !threads[qi][i].steps.isEmpty { threads[qi][i].steps = [] }
             streamBuf[r, default: ""] += text
             queueFlush()
         case ("chat", .waiting):
             waitingOn[qi] = text.isEmpty ? nil : text
         case ("chat", .split):
             if let i = bubbleIndex(qi, r, create: false) {
-                threads[qi][i].live = false; threads[qi][i].tool = nil
+                threads[qi][i].live = false; threads[qi][i].steps = []
                 threads[qi].insert(ChatMsg(mine: false, text: "", live: true, req: r), at: i + 1)
             }
             if LayoutState.shared.chatCollapsed { unread += 1 }
-        case ("chat", .tool):
-            if let i = bubbleIndex(qi, r, create: r == -1) { threads[qi][i].tool = text }
+        case ("chat", .tool(let id)):
+            if let i = bubbleIndex(qi, r, create: r == -1) { threads[qi][i].steps.append(ChatStep(id: id, label: text)) }
+        case ("chat", .toolDone(let id)):
+            if let i = bubbleIndex(qi, r, create: false), let k = threads[qi][i].steps.lastIndex(where: { $0.id == id }) { threads[qi][i].steps[k].done = true }
         case ("chat", .done):
             reqs[r] = nil
             guard let i = bubbleIndex(qi, r, create: false) else { break }
             if r == -1 && threads[qi][i].text.isEmpty { threads[qi].remove(at: i); break }
-            threads[qi][i].live = false; threads[qi][i].tool = nil
+            threads[qi][i].live = false; threads[qi][i].steps = []
             if LayoutState.shared.chatCollapsed { unread += 1 }
         case (_, .delta):
             buffers[r, default: ""] += text
@@ -463,7 +468,7 @@ final class CallModel: ObservableObject, Identifiable {
         for k in threads.indices {
             for j in threads[k].indices where threads[k][j].live {
                 threads[k][j].live = false
-                threads[k][j].tool = nil
+                threads[k][j].steps = []
                 threads[k][j].text += threads[k][j].text.isEmpty ? "(stopped)" : "\n\n(stopped)"
             }
             q[k].drafting = false

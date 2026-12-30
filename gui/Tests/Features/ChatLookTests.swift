@@ -34,7 +34,7 @@ func testChatLook() {
     var failed = ChatMsg(mine: false, text: "Could not start the assistant. Is the claude command installed? \(word)")
     failed.failed = true
     var writing = ChatMsg(mine: false, text: "Yes. Keep new sessions in memory and", live: true)
-    writing.tool = "Reading \(word)"
+    writing.steps = (1...7).map { ChatStep(id: "\($0)", label: "Reading \(word)", done: $0 < 7) }
     let thinking = ChatMsg(mine: false, text: "", live: true)
 
     c.threads[0].insert(contentsOf: [asked, rich, failed], at: 0)
@@ -82,7 +82,7 @@ func testChatLook() {
     has(reachable(d, zoomed: true), ["Exit zoom"], "bigger chat")
     d.threads[0].append(writing)
     let busy = reachable(d)
-    has(busy, ["Writing…", "Stop"], "a reply being written")
+    has(busy, ["2 earlier steps", "Working…", "Stop"], "a reply being worked on")
     expect(!busy.contains("What would you pick?"), "the links above the box hide while the assistant is busy")
     d.threads[0].removeLast()
 

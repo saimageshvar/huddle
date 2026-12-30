@@ -76,7 +76,7 @@ func promptResource(_ name: String) -> String {
 /// A headless `claude -p` over stream-json, one per question call, started on first use. It runs in its own
 /// process group so stopping it also takes down anything it spawned.
 final class SideAgent {
-    enum Kind { case delta, split, tool, waiting, done, error, cost }
+    enum Kind: Equatable { case delta, split, tool(String), toolDone(String), waiting, done, error, cost }
     let model: String
     let effort: String
     private(set) var sessionId: String
@@ -228,18 +228,22 @@ final class SideAgent {
                     }
                 case "assistant":
                     let content = (e["message"] as? [String: Any])?["content"] as? [[String: Any]] ?? []
+                    let helper = (e["parent_tool_use_id"] as? String).map { openAgents[$0] ?? "Helper" }
                     for c in content where c["type"] as? String == "tool_use" {
                         if ["Agent", "Task"].contains(c["name"] as? String ?? ""), let id = c["id"] as? String {
                             let input = c["input"] as? [String: Any] ?? [:]
                             openAgents[id] = input["subagent_type"] as? String ?? "a helper agent"
                             if input["run_in_background"] as? Bool == true { backgroundAgents.insert(id) }
                         }
-                        emit(req, .tool, SideAgent.toolLabel(c["name"] as? String ?? "", c["input"] as? [String: Any] ?? [:]))
+                        let label = SideAgent.toolLabel(c["name"] as? String ?? "", c["input"] as? [String: Any] ?? [:])
+                        emit(req, .tool(c["id"] as? String ?? ""), helper.map { "\($0): \(label)" } ?? label)
                     }
                 case "user":
                     let content = (e["message"] as? [String: Any])?["content"] as? [[String: Any]] ?? []
                     for c in content where c["type"] as? String == "tool_result" {
-                        if let id = c["tool_use_id"] as? String, !backgroundAgents.contains(id) { openAgents[id] = nil }
+                        guard let id = c["tool_use_id"] as? String else { continue }
+                        if !backgroundAgents.contains(id) { openAgents[id] = nil }
+                        emit(req, .toolDone(id), "")
                     }
                 case "result":
                     lock.lock(); if !lifecycleSeen, !queue.isEmpty { queue.removeFirst() }; lock.unlock()
@@ -262,6 +266,27 @@ final class SideAgent {
     }
 
     static func toolLabel(_ name: String, _ input: [String: Any]) -> String {
+        func text(_ k: String) -> String? {
+            let v = (input[k] as? String ?? "").split(whereSeparator: \.isNewline).first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+            return v.isEmpty ? nil : String(v.prefix(120))
+        }
+        switch name {
+        case "Bash": return text("description") ?? text("command").map { "Running \($0)" } ?? "Running a command"
+        case "Agent", "Task": return "Asking \(text("subagent_type") ?? "a helper agent")" + (text("description").map { ": \($0)" } ?? "")
+        case "ToolSearch": return "Finding the right tool"
+        case "SubagentHandback": return "Reporting back"
+        case "WebSearch": return text("query").map { "Searching the web for \($0)" } ?? "Searching the web"
+        case "WebFetch": return "Reading \(text("url").flatMap { URL(string: $0)?.host } ?? "a web page")"
+        case "Skill": return "Using the \(text("skill") ?? "") skill".replacingOccurrences(of: "  ", with: " ")
+        default: break
+        }
+        if name.hasPrefix("mcp__") {
+            let parts = name.dropFirst(5).components(separatedBy: "__")
+            let server = parts[0].replacingOccurrences(of: "claude_ai_", with: "")
+            var tool = parts.dropFirst().joined(separator: " ")
+            if tool.lowercased().hasPrefix(server.lowercased() + "_") { tool = String(tool.dropFirst(server.count + 1)) }
+            return "\(server.prefix(1).uppercased() + server.dropFirst()): \(tool)".replacingOccurrences(of: "_", with: " ")
+        }
         for k in ["file_path", "pattern", "path"] {
             guard var v = input[k] as? String, !v.isEmpty else { continue }
             v = v.contains("/.claude/projects/") ? "the main conversation" : (v as NSString).lastPathComponent
